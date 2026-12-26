@@ -1,0 +1,90 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  CreateProductUseCase,
+  DeleteProductUseCase,
+  GetProductByIdUseCase,
+  ListProductsUseCase,
+  UpdateProductUseCase,
+} from '../application/product.use-cases';
+import {
+  CreateProductDto,
+  ProductResponseDto,
+  UpdateProductDto,
+} from './product.dto';
+
+@ApiTags('Products')
+@Controller('products')
+export class ProductsController {
+  constructor(
+    private readonly createProduct: CreateProductUseCase,
+    private readonly getProductById: GetProductByIdUseCase,
+    private readonly listProducts: ListProductsUseCase,
+    private readonly updateProduct: UpdateProductUseCase,
+    private readonly deleteProduct: DeleteProductUseCase,
+  ) {}
+
+  @Post()
+  @ApiOperation({ summary: 'Crear un producto o servicio' })
+  @ApiResponse({ status: 201, type: ProductResponseDto })
+  @ApiResponse({ status: 409, description: 'Código duplicado' })
+  async create(@Body() dto: CreateProductDto): Promise<ProductResponseDto> {
+    const product = await this.createProduct.execute(dto);
+    return ProductResponseDto.fromDomain(product);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'Listar todos los productos y servicios' })
+  @ApiResponse({ status: 200, type: [ProductResponseDto] })
+  async findAll(): Promise<ProductResponseDto[]> {
+    const products = await this.listProducts.execute();
+    return products.map((product) => ProductResponseDto.fromDomain(product));
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Obtener un producto/servicio por ID' })
+  @ApiResponse({ status: 200, type: ProductResponseDto })
+  @ApiResponse({ status: 404, description: 'Producto no encontrado' })
+  async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<ProductResponseDto> {
+    const product = await this.getProductById.execute(id);
+    return ProductResponseDto.fromDomain(product);
+  }
+
+  @Patch(':id')
+  @ApiOperation({ summary: 'Actualizar un producto o servicio' })
+  @ApiResponse({ status: 200, type: ProductResponseDto })
+  async update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateProductDto,
+  ): Promise<ProductResponseDto> {
+    const product = await this.updateProduct.execute({
+      id,
+      code: dto.code,
+      name: dto.name,
+      description: dto.description,
+      unitPrice: dto.unitPrice,
+      taxRate: dto.taxRate,
+    });
+    return ProductResponseDto.fromDomain(product);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Eliminar un producto/servicio no usado en facturas' })
+  @ApiResponse({ status: 204, description: 'Producto eliminado' })
+  @ApiResponse({ status: 409, description: 'Producto en uso por facturas' })
+  async remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+    await this.deleteProduct.execute(id);
+  }
+}
