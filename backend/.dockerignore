@@ -1,0 +1,28 @@
+# Dependencies and generated output
+node_modules
+dist
+coverage
+.nyc_output
+*.tsbuildinfo
+
+# Local environment and secrets
+.env
+.env.*
+
+# Version control
+.git
+.gitignore
+
+# Tests and development-only configuration
+test
+**/*.spec.ts
+jest.config.ts
+.oxlintrc.json
+.prettierrc
+
+# Documentation and local-only files
+AGENTS.md
+README.md
+*.log
+npm-debug.log*
+.DS_Store

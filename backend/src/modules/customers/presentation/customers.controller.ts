@@ -35,6 +35,7 @@ export class CustomersController {
     private readonly deleteCustomer: DeleteCustomerUseCase,
   ) {}
 
+  /** Crea un cliente y rechaza identificaciones fiscales duplicadas. */
   @Post()
   @ApiOperation({ summary: 'Crear un cliente' })
   @ApiResponse({ status: 201, type: CustomerResponseDto })
@@ -44,6 +45,7 @@ export class CustomersController {
     return CustomerResponseDto.fromDomain(customer);
   }
 
+  /** Devuelve la lista completa de clientes. */
   @Get()
   @ApiOperation({ summary: 'Listar todos los clientes' })
   @ApiResponse({ status: 200, type: [CustomerResponseDto] })
@@ -52,6 +54,7 @@ export class CustomersController {
     return customers.map((customer) => CustomerResponseDto.fromDomain(customer));
   }
 
+  /** Busca un cliente por UUID y devuelve 404 si no existe. */
   @Get(':id')
   @ApiOperation({ summary: 'Obtener un cliente por ID' })
   @ApiResponse({ status: 200, type: CustomerResponseDto })
@@ -61,6 +64,7 @@ export class CustomersController {
     return CustomerResponseDto.fromDomain(customer);
   }
 
+  /** Actualiza los campos proporcionados de un cliente existente. */
   @Patch(':id')
   @ApiOperation({ summary: 'Actualizar un cliente' })
   @ApiResponse({ status: 200, type: CustomerResponseDto })
@@ -79,6 +83,7 @@ export class CustomersController {
     return CustomerResponseDto.fromDomain(customer);
   }
 
+  /** Elimina un cliente solo si no tiene facturas asociadas. */
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Eliminar un cliente sin facturas asociadas' })

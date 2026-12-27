@@ -42,6 +42,7 @@ export class InvoicesController {
     private readonly cancelInvoice: CancelInvoiceUseCase,
   ) {}
 
+  /** Crea un borrador y calcula sus importes usando los datos actuales del catálogo. */
   @Post()
   @ApiOperation({ summary: 'Crear una factura en estado BORRADOR' })
   @ApiResponse({ status: 201, type: InvoiceResponseDto })
@@ -50,6 +51,7 @@ export class InvoicesController {
     return InvoiceResponseDto.fromDomain(invoice);
   }
 
+  /** Lista facturas paginadas, filtrando opcionalmente por estado y cliente. */
   @Get()
   @ApiOperation({ summary: 'Listar facturas con paginación y filtros por estado y cliente' })
   @ApiResponse({ status: 200, type: PaginatedInvoicesResponseDto })
@@ -66,6 +68,7 @@ export class InvoicesController {
     };
   }
 
+  /** Obtiene una factura por UUID junto con sus líneas. */
   @Get(':id')
   @ApiOperation({ summary: 'Obtener una factura por ID con sus líneas' })
   @ApiResponse({ status: 200, type: InvoiceResponseDto })
@@ -75,6 +78,7 @@ export class InvoicesController {
     return InvoiceResponseDto.fromDomain(invoice);
   }
 
+  /** Actualiza los datos y líneas de una factura únicamente mientras sea borrador. */
   @Patch(':id')
   @ApiOperation({ summary: 'Editar una factura mientras esté en estado BORRADOR' })
   @ApiResponse({ status: 200, type: InvoiceResponseDto })
@@ -93,6 +97,7 @@ export class InvoicesController {
     return InvoiceResponseDto.fromDomain(invoice);
   }
 
+  /** Emite un borrador y asigna el siguiente número consecutivo anual. */
   @Post(':id/issue')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Emitir factura y asignar número consecutivo INV-AAAA-000001' })
@@ -104,6 +109,7 @@ export class InvoicesController {
     return InvoiceResponseDto.fromDomain(invoice);
   }
 
+  /** Marca como pagada una factura que ya fue emitida. */
   @Post(':id/pay')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Marcar una factura EMITIDA como PAGADA' })
@@ -114,6 +120,7 @@ export class InvoicesController {
     return InvoiceResponseDto.fromDomain(invoice);
   }
 
+  /** Anula una factura emitida y registra el motivo opcional. */
   @Post(':id/cancel')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Anular una factura EMITIDA con motivo opcional' })

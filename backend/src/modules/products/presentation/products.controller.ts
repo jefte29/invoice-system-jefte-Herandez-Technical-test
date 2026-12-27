@@ -35,6 +35,7 @@ export class ProductsController {
     private readonly deleteProduct: DeleteProductUseCase,
   ) {}
 
+  /* Crea un producto o servicio y rechaza códigos duplicados. */
   @Post()
   @ApiOperation({ summary: 'Crear un producto o servicio' })
   @ApiResponse({ status: 201, type: ProductResponseDto })
@@ -44,6 +45,7 @@ export class ProductsController {
     return ProductResponseDto.fromDomain(product);
   }
 
+  /* Devuelve la lista completa de productos y servicios. */
   @Get()
   @ApiOperation({ summary: 'Listar todos los productos y servicios' })
   @ApiResponse({ status: 200, type: [ProductResponseDto] })
@@ -52,6 +54,7 @@ export class ProductsController {
     return products.map((product) => ProductResponseDto.fromDomain(product));
   }
 
+  /* Busca un producto por UUID y devuelve 404 si no existe. */
   @Get(':id')
   @ApiOperation({ summary: 'Obtener un producto/servicio por ID' })
   @ApiResponse({ status: 200, type: ProductResponseDto })
@@ -61,6 +64,7 @@ export class ProductsController {
     return ProductResponseDto.fromDomain(product);
   }
 
+  /* Actualiza los campos proporcionados de un producto o servicio. */
   @Patch(':id')
   @ApiOperation({ summary: 'Actualizar un producto o servicio' })
   @ApiResponse({ status: 200, type: ProductResponseDto })
@@ -79,6 +83,7 @@ export class ProductsController {
     return ProductResponseDto.fromDomain(product);
   }
 
+  /* Elimina un producto o servicio solo si no aparece en facturas. */
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Eliminar un producto/servicio no usado en facturas' })
