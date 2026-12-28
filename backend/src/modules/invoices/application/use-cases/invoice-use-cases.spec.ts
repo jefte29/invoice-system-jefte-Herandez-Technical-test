@@ -1,7 +1,5 @@
 import { Customer } from '../../../customers/domain/customer.entity';
-import { CustomerNotFoundError } from '../../../customers/domain/customer.errors';
 import { Product } from '../../../products/domain/product.entity';
-import { ProductNotFoundError } from '../../../products/domain/product.errors';
 import { InvoiceStatus } from '../../domain/enums/invoice-status.enum';
 import {
   InvalidInvoiceTransitionError,
@@ -85,7 +83,10 @@ describe('Invoice Use Cases (with in-memory fakes)', () => {
         dueDate: '2027-01-25',
         lines: [{ productId: product.id, quantity: '1' }],
       }),
-    ).rejects.toThrow(CustomerNotFoundError);
+    ).rejects.toMatchObject({
+      code: 'CUSTOMER_NOT_FOUND',
+      message: 'El cliente seleccionado no se encuentra registrado.',
+    });
 
     await expect(
       useCase.execute({
@@ -94,7 +95,10 @@ describe('Invoice Use Cases (with in-memory fakes)', () => {
         dueDate: '2027-01-25',
         lines: [{ productId: 'missing-product', quantity: '1' }],
       }),
-    ).rejects.toThrow(ProductNotFoundError);
+    ).rejects.toMatchObject({
+      code: 'PRODUCT_NOT_FOUND',
+      message: 'Uno de los productos seleccionados no se encuentra registrado.',
+    });
   });
 
   it('UpdateDraftInvoiceUseCase actualiza un borrador y rechaza editar una emitida', async () => {

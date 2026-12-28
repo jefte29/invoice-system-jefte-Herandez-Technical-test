@@ -1,6 +1,8 @@
 import { Product } from '../../../products/domain/product.entity';
-import { ProductNotFoundError } from '../../../products/domain/product.errors';
-import { InvalidInvoiceDataError } from '../../domain/errors/invoice.errors';
+import {
+  InvalidInvoiceDataError,
+  InvoiceProductNotFoundError,
+} from '../../domain/errors/invoice.errors';
 import { InvoiceLine } from '../../domain/value-objects/invoice-line.vo';
 
 export interface DraftLineRequest {
@@ -15,7 +17,11 @@ export function buildInvoiceLines(
   catalogProducts: Product[],
 ): InvoiceLine[] {
   if (requestedLines.length === 0) {
-    throw new InvalidInvoiceDataError('La factura debe tener al menos una línea de detalle.');
+    throw new InvalidInvoiceDataError(
+      'Agrega al menos un producto o servicio antes de guardar la factura.',
+      400,
+      'INVOICE_LINES_REQUIRED',
+    );
   }
 
   const productMap = new Map<string, Product>(
@@ -25,7 +31,7 @@ export function buildInvoiceLines(
   return requestedLines.map((line) => {
     const product = productMap.get(line.productId);
     if (!product) {
-      throw new ProductNotFoundError(line.productId);
+      throw new InvoiceProductNotFoundError(line.productId);
     }
 
     return InvoiceLine.create({

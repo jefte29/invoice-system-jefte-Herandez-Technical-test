@@ -16,7 +16,10 @@ export class TaxRate {
     try {
       decimal = parseStrictDecimal(input, 'taxRate');
     } catch {
-      throw new ValidationDomainError('La tasa de ITBMS debe ser un valor decimal válido.');
+      throw new ValidationDomainError(
+        'Selecciona un porcentaje de ITBMS válido.',
+        'INVALID_TAX_RATE',
+      );
     }
 
     const formatted = decimal.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
@@ -25,7 +28,8 @@ export class TaxRate {
       !decimal.equals(new AppDecimal(formatted))
     ) {
       throw new ValidationDomainError(
-        'La tasa de ITBMS permitida para el MVP es 0%, 7%, 10% o 15%.',
+        'Selecciona un porcentaje de ITBMS válido.',
+        'INVALID_TAX_RATE',
       );
     }
 

@@ -3,13 +3,13 @@ import { ValidationDomainError } from './errors/domain.error';
 const DATE_ONLY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/;
 export const BUSINESS_TIMEZONE = 'America/Panama';
 
-export function assertValidDateOnly(value: string, fieldName: string): string {
+export function assertValidDateOnly(value: string): string {
   const trimmed = value.trim();
   const match = DATE_ONLY_REGEX.exec(trimmed);
   if (!match) {
     throw new ValidationDomainError(
-      `${fieldName} debe tener el formato YYYY-MM-DD.`,
-      'INVALID_INVOICE_DATA',
+      'Verifica las fechas de emisión y vencimiento de la factura.',
+      'INVALID_INVOICE_DATES',
     );
   }
 
@@ -24,8 +24,8 @@ export function assertValidDateOnly(value: string, fieldName: string): string {
     probe.getUTCDate() !== day
   ) {
     throw new ValidationDomainError(
-      `${fieldName} no es una fecha calendario válida.`,
-      'INVALID_INVOICE_DATA',
+      'Verifica las fechas de emisión y vencimiento de la factura.',
+      'INVALID_INVOICE_DATES',
     );
   }
 
@@ -33,12 +33,12 @@ export function assertValidDateOnly(value: string, fieldName: string): string {
 }
 
 export function extractYearFromDateOnly(dateOnly: string): number {
-  const validated = assertValidDateOnly(dateOnly, 'issueDate');
+  const validated = assertValidDateOnly(dateOnly);
   return Number(validated.slice(0, 4));
 }
 
 export function dateOnlyToUtcDate(dateOnly: string): Date {
-  const validated = assertValidDateOnly(dateOnly, 'fecha');
+  const validated = assertValidDateOnly(dateOnly);
   return new Date(`${validated}T00:00:00.000Z`);
 }
 

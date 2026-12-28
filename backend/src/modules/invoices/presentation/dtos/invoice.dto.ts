@@ -12,15 +12,24 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Invoice } from '../../domain/entities/invoice.entity';
 import { InvoiceStatus } from '../../domain/enums/invoice-status.enum';
 
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const QUANTITY_REGEX = /^\d+(?:\.\d{1,3})?$/;
+const QUANTITY_REGEX = /^(?=.*[1-9])\d+(?:\.\d{1,3})?$/;
 const PRICE_REGEX = /^\d+(?:\.\d{1,2})?$/;
 const TAX_RATE_REGEX = /^(?:0|7|10|15)(?:\.0{1,2})?$/;
+const INVALID_INVOICE_DATES_MESSAGE =
+  'Verifica las fechas de emisión y vencimiento de la factura.';
+const INVALID_INVOICE_LINES_MESSAGE =
+  'Agrega al menos un producto o servicio antes de guardar la factura.';
+const INVALID_INVOICE_QUANTITY_MESSAGE =
+  'La cantidad debe ser mayor que cero y tener como máximo tres decimales.';
+const REQUIRED_CANCELLATION_REASON_MESSAGE =
+  'Indica el motivo de anulación de la factura.';
 
 export class InvoiceLineInputDto {
   @ApiProperty({ format: 'uuid' })
@@ -28,9 +37,9 @@ export class InvoiceLineInputDto {
   productId!: string;
 
   @ApiProperty({ example: '1.500', description: 'Cantidad positiva con máximo 3 decimales' })
-  @IsString()
+  @IsString({ message: INVALID_INVOICE_QUANTITY_MESSAGE })
   @Matches(QUANTITY_REGEX, {
-    message: 'quantity debe ser un decimal positivo con máximo 3 decimales.',
+    message: INVALID_INVOICE_QUANTITY_MESSAGE,
   })
   quantity!: string;
 
@@ -63,18 +72,18 @@ export class CreateInvoiceDto {
   customerId!: string;
 
   @ApiProperty({ example: '2026-12-26', description: 'Fecha comercial (YYYY-MM-DD)' })
-  @IsString()
-  @Matches(DATE_ONLY_REGEX, { message: 'issueDate debe tener formato YYYY-MM-DD.' })
+  @IsString({ message: INVALID_INVOICE_DATES_MESSAGE })
+  @Matches(DATE_ONLY_REGEX, { message: INVALID_INVOICE_DATES_MESSAGE })
   issueDate!: string;
 
   @ApiProperty({ example: '2027-01-25', description: 'Fecha de vencimiento (YYYY-MM-DD)' })
-  @IsString()
-  @Matches(DATE_ONLY_REGEX, { message: 'dueDate debe tener formato YYYY-MM-DD.' })
+  @IsString({ message: INVALID_INVOICE_DATES_MESSAGE })
+  @Matches(DATE_ONLY_REGEX, { message: INVALID_INVOICE_DATES_MESSAGE })
   dueDate!: string;
 
   @ApiProperty({ type: [InvoiceLineInputDto] })
   @IsArray()
-  @ArrayMinSize(1)
+  @ArrayMinSize(1, { message: INVALID_INVOICE_LINES_MESSAGE })
   @ValidateNested({ each: true })
   @Type(() => InvoiceLineInputDto)
   lines!: InvoiceLineInputDto[];
@@ -82,38 +91,39 @@ export class CreateInvoiceDto {
 
 export class UpdateDraftInvoiceDto {
   @ApiPropertyOptional({ format: 'uuid' })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsUUID()
   customerId?: string;
 
   @ApiPropertyOptional({ example: '2026-12-26' })
-  @IsOptional()
-  @IsString()
-  @Matches(DATE_ONLY_REGEX, { message: 'issueDate debe tener formato YYYY-MM-DD.' })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString({ message: INVALID_INVOICE_DATES_MESSAGE })
+  @Matches(DATE_ONLY_REGEX, { message: INVALID_INVOICE_DATES_MESSAGE })
   issueDate?: string;
 
   @ApiPropertyOptional({ example: '2027-01-25' })
-  @IsOptional()
-  @IsString()
-  @Matches(DATE_ONLY_REGEX, { message: 'dueDate debe tener formato YYYY-MM-DD.' })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString({ message: INVALID_INVOICE_DATES_MESSAGE })
+  @Matches(DATE_ONLY_REGEX, { message: INVALID_INVOICE_DATES_MESSAGE })
   dueDate?: string;
 
   @ApiPropertyOptional({ type: [InvoiceLineInputDto] })
-  @IsOptional()
+  @ValidateIf((_object, value) => value !== undefined)
   @IsArray()
-  @ArrayMinSize(1)
+  @ArrayMinSize(1, { message: INVALID_INVOICE_LINES_MESSAGE })
   @ValidateNested({ each: true })
   @Type(() => InvoiceLineInputDto)
   lines?: InvoiceLineInputDto[];
 }
 
 export class CancelInvoiceDto {
-  @ApiPropertyOptional({
+  @ApiProperty({
     example: 'Error en los datos de facturación solicitados por el cliente.',
+    description: 'Motivo obligatorio de anulación.',
     maxLength: 300,
   })
-  @IsOptional()
-  @IsString()
+  @IsString({ message: REQUIRED_CANCELLATION_REASON_MESSAGE })
+  @Matches(/\S/, { message: REQUIRED_CANCELLATION_REASON_MESSAGE })
   @MaxLength(300)
   reason?: string;
 }
@@ -265,6 +275,24 @@ export class InvoiceResponseDto {
       createdAt: data.createdAt.toISOString(),
       updatedAt: data.updatedAt.toISOString(),
     };
+  }
+}
+
+/** Respuesta de una operación que modifica el estado o los datos de una factura. */
+export class InvoiceActionResponseDto extends InvoiceResponseDto {
+  @ApiProperty({ example: 'La factura se ha guardado como borrador correctamente.' })
+  message!: string;
+
+  /** Conserva el DTO de factura e incorpora el mensaje de resultado de la operación. */
+  static withMessage(
+    invoice: Invoice,
+    message: string,
+  ): InvoiceActionResponseDto {
+    return Object.assign(
+      new InvoiceActionResponseDto(),
+      InvoiceResponseDto.fromDomain(invoice),
+      { message },
+    );
   }
 }
 

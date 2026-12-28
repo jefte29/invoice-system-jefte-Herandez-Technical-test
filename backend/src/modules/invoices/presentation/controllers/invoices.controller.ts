@@ -23,6 +23,7 @@ import { UpdateDraftInvoiceUseCase } from '../../application/use-cases/update-dr
 import {
   CancelInvoiceDto,
   CreateInvoiceDto,
+  InvoiceActionResponseDto,
   InvoiceResponseDto,
   ListInvoicesQueryDto,
   PaginatedInvoicesResponseDto,
@@ -45,10 +46,15 @@ export class InvoicesController {
   /** Crea un borrador y calcula sus importes usando los datos actuales del catálogo. */
   @Post()
   @ApiOperation({ summary: 'Crear una factura en estado BORRADOR' })
-  @ApiResponse({ status: 201, type: InvoiceResponseDto })
-  async create(@Body() dto: CreateInvoiceDto): Promise<InvoiceResponseDto> {
+  @ApiResponse({ status: 201, type: InvoiceActionResponseDto })
+  @ApiResponse({ status: 400, description: 'Datos inválidos de factura' })
+  @ApiResponse({ status: 404, description: 'Cliente o producto no encontrado' })
+  async create(@Body() dto: CreateInvoiceDto): Promise<InvoiceActionResponseDto> {
     const invoice = await this.createDraftInvoice.execute(dto);
-    return InvoiceResponseDto.fromDomain(invoice);
+    return InvoiceActionResponseDto.withMessage(
+      invoice,
+      'La factura se ha guardado como borrador correctamente.',
+    );
   }
 
   /** Lista facturas paginadas, filtrando opcionalmente por estado y cliente. */
@@ -72,6 +78,7 @@ export class InvoicesController {
   @Get(':id')
   @ApiOperation({ summary: 'Obtener una factura por ID con sus líneas' })
   @ApiResponse({ status: 200, type: InvoiceResponseDto })
+  @ApiResponse({ status: 400, description: 'Identificador inválido' })
   @ApiResponse({ status: 404, description: 'Factura no encontrada' })
   async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<InvoiceResponseDto> {
     const invoice = await this.getInvoiceById.execute(id);
@@ -81,12 +88,14 @@ export class InvoicesController {
   /** Actualiza los datos y líneas de una factura únicamente mientras sea borrador. */
   @Patch(':id')
   @ApiOperation({ summary: 'Editar una factura mientras esté en estado BORRADOR' })
-  @ApiResponse({ status: 200, type: InvoiceResponseDto })
+  @ApiResponse({ status: 200, type: InvoiceActionResponseDto })
+  @ApiResponse({ status: 400, description: 'Datos inválidos de factura' })
+  @ApiResponse({ status: 404, description: 'Factura, cliente o producto no encontrado' })
   @ApiResponse({ status: 409, description: 'La factura no es editable fuera de BORRADOR' })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateDraftInvoiceDto,
-  ): Promise<InvoiceResponseDto> {
+  ): Promise<InvoiceActionResponseDto> {
     const invoice = await this.updateDraftInvoice.execute({
       id,
       customerId: dto.customerId,
@@ -94,43 +103,65 @@ export class InvoicesController {
       dueDate: dto.dueDate,
       lines: dto.lines,
     });
-    return InvoiceResponseDto.fromDomain(invoice);
+    return InvoiceActionResponseDto.withMessage(
+      invoice,
+      'Los cambios de la factura se han guardado correctamente.',
+    );
   }
 
   /** Emite un borrador y asigna el siguiente número consecutivo anual. */
   @Post(':id/issue')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Emitir factura y asignar número consecutivo INV-AAAA-000001' })
-  @ApiResponse({ status: 200, type: InvoiceResponseDto })
+  @ApiResponse({ status: 200, type: InvoiceActionResponseDto })
+  @ApiResponse({ status: 400, description: 'Identificador o fechas inválidas' })
+  @ApiResponse({ status: 404, description: 'Factura no encontrada' })
   @ApiResponse({ status: 409, description: 'Transición de estado inválida' })
-  @ApiResponse({ status: 422, description: 'Fecha de emisión futura o datos inválidos' })
-  async issue(@Param('id', ParseUUIDPipe) id: string): Promise<InvoiceResponseDto> {
+  @ApiResponse({ status: 422, description: 'El número consecutivo no coincide con issueDate' })
+  async issue(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<InvoiceActionResponseDto> {
     const invoice = await this.issueInvoice.execute(id);
-    return InvoiceResponseDto.fromDomain(invoice);
+    return InvoiceActionResponseDto.withMessage(
+      invoice,
+      'La factura se ha emitido correctamente.',
+    );
   }
 
   /** Marca como pagada una factura que ya fue emitida. */
   @Post(':id/pay')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Marcar una factura EMITIDA como PAGADA' })
-  @ApiResponse({ status: 200, type: InvoiceResponseDto })
+  @ApiResponse({ status: 200, type: InvoiceActionResponseDto })
+  @ApiResponse({ status: 400, description: 'Identificador inválido' })
+  @ApiResponse({ status: 404, description: 'Factura no encontrada' })
   @ApiResponse({ status: 409, description: 'Transición de estado inválida' })
-  async pay(@Param('id', ParseUUIDPipe) id: string): Promise<InvoiceResponseDto> {
+  async pay(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<InvoiceActionResponseDto> {
     const invoice = await this.payInvoice.execute(id);
-    return InvoiceResponseDto.fromDomain(invoice);
+    return InvoiceActionResponseDto.withMessage(
+      invoice,
+      'La factura se ha marcado como pagada correctamente.',
+    );
   }
 
-  /** Anula una factura emitida y registra el motivo opcional. */
+  /** Anula una factura emitida y registra el motivo obligatorio. */
   @Post(':id/cancel')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Anular una factura EMITIDA con motivo opcional' })
-  @ApiResponse({ status: 200, type: InvoiceResponseDto })
+  @ApiOperation({ summary: 'Anular una factura EMITIDA con motivo obligatorio' })
+  @ApiResponse({ status: 200, type: InvoiceActionResponseDto })
+  @ApiResponse({ status: 400, description: 'Motivo de anulación requerido' })
+  @ApiResponse({ status: 404, description: 'Factura no encontrada' })
   @ApiResponse({ status: 409, description: 'Transición de estado inválida' })
   async cancel(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: CancelInvoiceDto,
-  ): Promise<InvoiceResponseDto> {
-    const invoice = await this.cancelInvoice.execute(id, dto.reason);
-    return InvoiceResponseDto.fromDomain(invoice);
+    @Body() dto: CancelInvoiceDto = new CancelInvoiceDto(),
+  ): Promise<InvoiceActionResponseDto> {
+    const invoice = await this.cancelInvoice.execute(id, dto.reason ?? '');
+    return InvoiceActionResponseDto.withMessage(
+      invoice,
+      'La factura se ha anulado correctamente.',
+    );
   }
 }

@@ -21,7 +21,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
   async findById(id: string): Promise<Invoice | null> {
     const record = await this.prisma.invoice.findUnique({
       where: { id },
-      include: { lines: { orderBy: { id: 'asc' } } },
+      include: { lines: { orderBy: { position: 'asc' } } },
     });
     return record ? mapPrismaInvoiceToDomain(record) : null;
   }
@@ -41,7 +41,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
       this.prisma.invoice.count({ where }),
       this.prisma.invoice.findMany({
         where,
-        include: { lines: { orderBy: { id: 'asc' } } },
+        include: { lines: { orderBy: { position: 'asc' } } },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         skip,
         take: filter.pageSize,
@@ -78,7 +78,8 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
         cancelledAt: data.cancelledAt,
         cancellationReason: data.cancellationReason,
         lines: {
-          create: data.lines.map((line) => ({
+          create: data.lines.map((line, position) => ({
+            position,
             productId: line.productId,
             productCodeSnapshot: line.productCodeSnapshot,
             productNameSnapshot: line.productNameSnapshot,
@@ -92,7 +93,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
           })),
         },
       },
-      include: { lines: { orderBy: { id: 'asc' } } },
+      include: { lines: { orderBy: { position: 'asc' } } },
     });
 
     return mapPrismaInvoiceToDomain(created);
@@ -133,7 +134,8 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
           cancelledAt: data.cancelledAt,
           cancellationReason: data.cancellationReason,
           lines: {
-            create: data.lines.map((line) => ({
+            create: data.lines.map((line, position) => ({
+              position,
               productId: line.productId,
               productCodeSnapshot: line.productCodeSnapshot,
               productNameSnapshot: line.productNameSnapshot,
@@ -147,7 +149,7 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
             })),
           },
         },
-        include: { lines: { orderBy: { id: 'asc' } } },
+        include: { lines: { orderBy: { position: 'asc' } } },
       });
     });
 

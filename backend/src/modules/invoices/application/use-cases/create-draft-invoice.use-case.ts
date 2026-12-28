@@ -4,12 +4,12 @@ import {
   CUSTOMER_REPOSITORY,
   type CustomerRepository,
 } from '../../../customers/application/customer.repository';
-import { CustomerNotFoundError } from '../../../customers/domain/customer.errors';
 import {
   PRODUCT_REPOSITORY,
   type ProductRepository,
 } from '../../../products/application/product.repository';
 import { Invoice } from '../../domain/entities/invoice.entity';
+import { InvoiceCustomerNotFoundError } from '../../domain/errors/invoice.errors';
 import {
   INVOICE_REPOSITORY,
   type InvoiceRepository,
@@ -37,7 +37,7 @@ export class CreateDraftInvoiceUseCase {
   async execute(input: CreateDraftInvoiceInput): Promise<Invoice> {
     const customer = await this.customers.findById(input.customerId);
     if (!customer) {
-      throw new CustomerNotFoundError(input.customerId);
+      throw new InvoiceCustomerNotFoundError(input.customerId);
     }
 
     const catalogProducts = await this.products.findByIds(

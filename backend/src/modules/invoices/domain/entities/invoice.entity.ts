@@ -3,6 +3,7 @@ import {
   extractYearFromDateOnly,
   getTodayInBusinessTimezone,
 } from '../../../../shared/domain/date-only';
+import { ValidationDomainError } from '../../../../shared/domain/errors/domain.error';
 import { Money } from '../../../../shared/domain/value-objects/money.vo';
 import { InvoiceEvent, InvoiceStatus } from '../enums/invoice-status.enum';
 import {
@@ -74,8 +75,8 @@ export class Invoice {
     dueDate: string;
     lines: InvoiceLine[];
   }): Invoice {
-    const issueDate = assertValidDateOnly(params.issueDate, 'issueDate');
-    const dueDate = assertValidDateOnly(params.dueDate, 'dueDate');
+    const issueDate = assertValidDateOnly(params.issueDate);
+    const dueDate = assertValidDateOnly(params.dueDate);
     Invoice.assertDatesValid(issueDate, dueDate);
     Invoice.assertHasLines(params.lines);
 
@@ -122,11 +123,11 @@ export class Invoice {
 
     const nextIssueDate =
       params.issueDate !== undefined
-        ? assertValidDateOnly(params.issueDate, 'issueDate')
+        ? assertValidDateOnly(params.issueDate)
         : this.props.issueDate;
     const nextDueDate =
       params.dueDate !== undefined
-        ? assertValidDateOnly(params.dueDate, 'dueDate')
+        ? assertValidDateOnly(params.dueDate)
         : this.props.dueDate;
 
     Invoice.assertDatesValid(nextIssueDate, nextDueDate);
@@ -161,7 +162,9 @@ export class Invoice {
     const todayInPanama = getTodayInBusinessTimezone(now);
     if (this.props.issueDate > todayInPanama) {
       throw new InvalidInvoiceDataError(
-        `No se puede emitir una factura con fecha futura (${this.props.issueDate}). Fecha operativa máxima: ${todayInPanama}.`,
+        'Verifica las fechas de emisión y vencimiento de la factura.',
+        400,
+        'INVALID_INVOICE_DATES',
       );
     }
   }
@@ -186,14 +189,24 @@ export class Invoice {
     this.props.updatedAt = now;
   }
 
-  cancel(reason?: string | null, now: Date = new Date()): void {
-    const trimmedReason = reason?.trim() ? reason.trim() : null;
-    if (trimmedReason && trimmedReason.length > 300) {
+  cancel(reason: string | null | undefined, now: Date = new Date()): void {
+    const nextStatus = InvoiceStateMachine.transition(
+      this.props.status,
+      InvoiceEvent.ANULAR,
+    );
+    const trimmedReason = typeof reason === 'string' ? reason.trim() : '';
+    if (!trimmedReason) {
+      throw new ValidationDomainError(
+        'Indica el motivo de anulación de la factura.',
+        'CANCELLATION_REASON_REQUIRED',
+      );
+    }
+    if (trimmedReason.length > 300) {
       throw new InvalidInvoiceDataError(
         'El motivo de anulación no puede superar los 300 caracteres.',
       );
     }
-    this.props.status = InvoiceStateMachine.transition(this.props.status, InvoiceEvent.ANULAR);
+    this.props.status = nextStatus;
     this.props.cancellationReason = trimmedReason;
     this.props.cancelledAt = now;
     this.props.updatedAt = now;
@@ -215,14 +228,20 @@ export class Invoice {
   private static assertDatesValid(issueDate: string, dueDate: string): void {
     if (dueDate < issueDate) {
       throw new InvalidInvoiceDataError(
-        'La fecha de vencimiento no puede ser anterior a la fecha de emisión.',
+        'Verifica las fechas de emisión y vencimiento de la factura.',
+        400,
+        'INVALID_INVOICE_DATES',
       );
     }
   }
 
   private static assertHasLines(lines: InvoiceLine[]): void {
     if (lines.length === 0) {
-      throw new InvalidInvoiceDataError('La factura debe tener al menos una línea de detalle.');
+      throw new InvalidInvoiceDataError(
+        'Agrega al menos un producto o servicio antes de guardar la factura.',
+        400,
+        'INVOICE_LINES_REQUIRED',
+      );
     }
   }
 

@@ -75,6 +75,7 @@ model InvoiceLine {
   id                  String  @id @default(uuid()) @db.Uuid
   invoiceId           String  @map("invoice_id") @db.Uuid
   productId           String  @map("product_id") @db.Uuid
+  position            Int
   productCodeSnapshot String  @map("product_code_snapshot") @db.VarChar(60)
   productNameSnapshot String  @map("product_name_snapshot") @db.VarChar(160)
   descriptionSnapshot String? @map("description_snapshot") @db.Text
@@ -88,7 +89,7 @@ model InvoiceLine {
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
 
-  @@index([invoiceId])
+  @@unique([invoiceId, position])
   @@index([productId])
   @@map("invoice_lines")
 }

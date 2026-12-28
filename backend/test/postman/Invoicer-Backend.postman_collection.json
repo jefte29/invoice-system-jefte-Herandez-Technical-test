@@ -1,0 +1,1619 @@
+{
+  "info": {
+    "_postman_id": "4c50939d-34d6-4f5d-84a8-9d278e5f87d1",
+    "name": "Invoicer API - pruebas backend y PostgreSQL",
+    "description": "Pruebas funcionales del backend. Antes de ejecutar, inicia PostgreSQL, aplica la migración y el seed manualmente, e importa el environment de Invoicer.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001/api" },
+    { "key": "runId", "value": "" },
+    { "key": "issueDate", "value": "" },
+    { "key": "dueDate", "value": "" },
+    { "key": "laterDueDate", "value": "" },
+    { "key": "mainCustomerId", "value": "" },
+    { "key": "tempCustomerId", "value": "" },
+    { "key": "mainProductId", "value": "" },
+    { "key": "tempProductId", "value": "" },
+    { "key": "draftInvoiceId", "value": "" },
+    { "key": "cancelInvoiceId", "value": "" },
+    { "key": "raceInvoiceAId", "value": "" },
+    { "key": "raceInvoiceBId", "value": "" },
+    { "key": "raceSameInvoiceId", "value": "" },
+    { "key": "raceNumberA", "value": "" },
+    { "key": "raceNumberB", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Flujo funcional (ejecutar en orden)",
+      "item": [
+        {
+          "name": "00 - Health y preparar datos dinámicos",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const runId = pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\");",
+                  "pm.collectionVariables.set(\"runId\", runId);",
+                  "const dateParts = new Intl.DateTimeFormat(\"en-US\", { timeZone: \"America/Panama\", year: \"numeric\", month: \"2-digit\", day: \"2-digit\" }).formatToParts(new Date());",
+                  "const dateValues = Object.fromEntries(dateParts.map(part => [part.type, part.value]));",
+                  "const issueDate = `${dateValues.year}-${dateValues.month}-${dateValues.day}`;",
+                  "pm.collectionVariables.set(\"issueDate\", issueDate);",
+                  "const dueDate = new Date(`${issueDate}T00:00:00.000Z`);",
+                  "dueDate.setUTCDate(dueDate.getUTCDate() + 30);",
+                  "pm.collectionVariables.set(\"dueDate\", dueDate.toISOString().slice(0, 10));",
+                  "dueDate.setUTCDate(dueDate.getUTCDate() + 2);",
+                  "pm.collectionVariables.set(\"laterDueDate\", dueDate.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Health devuelve 200 y PostgreSQL está disponible\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql(\"ok\");",
+                  "  pm.expect(body.database).to.eql(\"up\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "01 - Crear cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cliente creado (201)\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.id).to.be.a(\"string\");",
+                  "  pm.expect(body.taxId).to.eql(`QA-${pm.collectionVariables.get(\"runId\")}`);",
+                  "  pm.collectionVariables.set(\"mainCustomerId\", body.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cliente QA {{runId}}\",\n  \"taxId\": \"QA-{{runId}}\",\n  \"email\": \"qa-{{runId}}@example.com\",\n  \"address\": \"Ciudad de Panamá\",\n  \"phone\": \"+507 300-1000\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/customers"
+          }
+        },
+        {
+          "name": "02 - Listar clientes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Lista de clientes devuelve 200 e incluye el cliente QA\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const customers = pm.response.json();",
+                  "  pm.expect(customers).to.be.an(\"array\");",
+                  "  pm.expect(customers.some(customer => customer.id === pm.collectionVariables.get(\"mainCustomerId\"))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/customers"
+          }
+        },
+        {
+          "name": "03 - Obtener cliente por ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cliente encontrado (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"mainCustomerId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/customers/{{mainCustomerId}}"
+          }
+        },
+        {
+          "name": "04 - Actualizar cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cliente actualizado (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().name).to.eql(`Cliente QA actualizado ${pm.collectionVariables.get(\"runId\")}`);",
+                  "  pm.expect(pm.response.json().message).to.eql('Se ha modificado el campo \"name\" correctamente.');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cliente QA actualizado {{runId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/customers/{{mainCustomerId}}"
+          }
+        },
+        {
+          "name": "05 - Rechazar identificación fiscal duplicada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Identificación duplicada devuelve 409 DUPLICATE_TAX_ID\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"DUPLICATE_TAX_ID\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Ya existe un cliente registrado con esta identificación fiscal.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cliente duplicado {{runId}}\",\n  \"taxId\": \"QA-{{runId}}\",\n  \"email\": \"duplicado-{{runId}}@example.com\",\n  \"address\": \"Panamá\",\n  \"phone\": \"+507 300-1001\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/customers"
+          }
+        },
+        {
+          "name": "06 - Crear cliente temporal para probar DELETE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cliente temporal creado (201)\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"tempCustomerId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cliente temporal {{runId}}\",\n  \"taxId\": \"QA-DEL-{{runId}}\",\n  \"email\": \"qa-del-{{runId}}@example.com\",\n  \"address\": \"Panamá\",\n  \"phone\": \"+507 300-1002\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/customers"
+          }
+        },
+        {
+          "name": "07 - Eliminar cliente temporal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cliente sin facturas eliminado (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"El cliente se ha eliminado correctamente.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/customers/{{tempCustomerId}}"
+          }
+        },
+        {
+          "name": "07b - Eliminar cliente inexistente devuelve 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"DELETE de cliente inexistente devuelve 404 y el mensaje acordado\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"No se encontró el cliente solicitado.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/customers/{{tempCustomerId}}"
+          }
+        },
+        {
+          "name": "07c - Rechazar datos inválidos de cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Datos inválidos devuelven 400 con mensaje claro\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Verifica la información ingresada e intenta nuevamente.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Cliente inválido {{runId}}\",\n  \"taxId\": \"QA-INVALID-{{runId}}\",\n  \"email\": \"correo-no-valido\",\n  \"address\": \"Panamá\",\n  \"phone\": \"+507 300-1003\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/customers"
+          }
+        },
+        {
+          "name": "08 - Crear producto o servicio",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Producto creado (201) con precio y tasa esperados\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.id).to.be.a(\"string\");",
+                  "  pm.expect(body.unitPrice).to.eql(\"85.00\");",
+                  "  pm.expect(body.taxRate).to.eql(\"7.00\");",
+                  "  pm.expect(body.currency).to.eql(\"USD\");",
+                  "  pm.collectionVariables.set(\"mainProductId\", body.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"QA-P-{{runId}}\",\n  \"name\": \"Servicio QA {{runId}}\",\n  \"description\": \"Producto temporal para pruebas de API\",\n  \"unitPrice\": \"85.00\",\n  \"taxRate\": \"7.00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/products"
+          }
+        },
+        {
+          "name": "09 - Listar productos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Lista de productos incluye el producto QA\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const products = pm.response.json();",
+                  "  pm.expect(products).to.be.an(\"array\");",
+                  "  pm.expect(products.some(product => product.id === pm.collectionVariables.get(\"mainProductId\"))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/products"
+          }
+        },
+        {
+          "name": "10 - Obtener producto por ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Producto encontrado (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"mainProductId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/products/{{mainProductId}}"
+          }
+        },
+        {
+          "name": "11 - Actualizar producto",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Producto actualizado (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().name).to.eql(`Servicio QA actualizado ${pm.collectionVariables.get(\"runId\")}`);",
+                  "  pm.expect(pm.response.json().unitPrice).to.eql(\"85.00\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Servicio QA actualizado {{runId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/products/{{mainProductId}}"
+          }
+        },
+        {
+          "name": "12 - Rechazar código de producto duplicado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Código duplicado devuelve 409 DUPLICATE_PRODUCT_CODE\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"DUPLICATE_PRODUCT_CODE\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Ya existe un producto registrado con este código.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"QA-P-{{runId}}\",\n  \"name\": \"Servicio duplicado {{runId}}\",\n  \"unitPrice\": \"85.00\",\n  \"taxRate\": \"7.00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/products"
+          }
+        },
+        {
+          "name": "12a - Rechazar precio negativo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Precio negativo devuelve 400 con mensaje específico\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"El precio del producto debe ser mayor o igual a cero.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"QA-NEG-{{runId}}\",\n  \"name\": \"Producto con precio negativo\",\n  \"unitPrice\": \"-1.00\",\n  \"taxRate\": \"7.00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/products"
+          }
+        },
+        {
+          "name": "12b - Rechazar porcentaje ITBMS inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"ITBMS inválido devuelve 400 con mensaje específico\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Selecciona un porcentaje de ITBMS válido.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"QA-ITBMS-{{runId}}\",\n  \"name\": \"Producto con ITBMS inválido\",\n  \"unitPrice\": \"10.00\",\n  \"taxRate\": \"5.00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/products"
+          }
+        },
+        {
+          "name": "13 - Crear producto temporal para probar DELETE",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Producto temporal creado (201)\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"tempProductId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"QA-DEL-{{runId}}\",\n  \"name\": \"Producto temporal {{runId}}\",\n  \"unitPrice\": \"10.00\",\n  \"taxRate\": \"0.00\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/products"
+          }
+        },
+        {
+          "name": "14 - Eliminar producto temporal",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Producto no referenciado eliminado (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"El producto se ha eliminado correctamente.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/products/{{tempProductId}}"
+          }
+        },
+        {
+          "name": "14b - Eliminar producto inexistente devuelve 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"DELETE de producto inexistente devuelve 404\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"PRODUCT_NOT_FOUND\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"No se encontró el producto solicitado.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/products/{{tempProductId}}"
+          }
+        },
+        {
+          "name": "15 - Rechazar DTO de factura inválido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"DTO vacío devuelve 400 VALIDATION_ERROR\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "15a - Mantener error específico de precio en línea de factura",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Precio negativo en línea conserva el mensaje específico\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"unitPrice debe ser un decimal no negativo con máximo 2 decimales.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{mainCustomerId}}\",\n  \"issueDate\": \"{{issueDate}}\",\n  \"dueDate\": \"{{dueDate}}\",\n  \"lines\": [\n    { \"productId\": \"{{mainProductId}}\", \"quantity\": \"1.000\", \"unitPrice\": \"-1.00\" }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "15b - Mantener error específico de ITBMS en línea de factura",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"ITBMS inválido en línea conserva el mensaje específico\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"taxRate debe ser 0, 7, 10 o 15 (opcionalmente con .00).\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{mainCustomerId}}\",\n  \"issueDate\": \"{{issueDate}}\",\n  \"dueDate\": \"{{dueDate}}\",\n  \"lines\": [\n    { \"productId\": \"{{mainProductId}}\", \"quantity\": \"1.000\", \"taxRate\": \"5.00\" }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "15c - Cliente seleccionado inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cliente inexistente devuelve el mensaje contextual de factura\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"CUSTOMER_NOT_FOUND\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"El cliente seleccionado no se encuentra registrado.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"00000000-0000-4000-8000-000000000001\",\n  \"issueDate\": \"{{issueDate}}\",\n  \"dueDate\": \"{{dueDate}}\",\n  \"lines\": [{ \"productId\": \"{{mainProductId}}\", \"quantity\": \"1.000\" }]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "15d - Producto seleccionado inexistente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Producto inexistente devuelve el mensaje contextual de factura\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"PRODUCT_NOT_FOUND\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Uno de los productos seleccionados no se encuentra registrado.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{mainCustomerId}}\",\n  \"issueDate\": \"{{issueDate}}\",\n  \"dueDate\": \"{{dueDate}}\",\n  \"lines\": [{ \"productId\": \"00000000-0000-4000-8000-000000000002\", \"quantity\": \"1.000\" }]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "15e - Factura sin líneas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Factura sin líneas devuelve mensaje específico\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Agrega al menos un producto o servicio antes de guardar la factura.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{mainCustomerId}}\",\n  \"issueDate\": \"{{issueDate}}\",\n  \"dueDate\": \"{{dueDate}}\",\n  \"lines\": []\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "15f - Cantidad inválida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cantidad inválida devuelve mensaje específico\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"La cantidad debe ser mayor que cero y tener como máximo tres decimales.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{mainCustomerId}}\",\n  \"issueDate\": \"{{issueDate}}\",\n  \"dueDate\": \"{{dueDate}}\",\n  \"lines\": [{ \"productId\": \"{{mainProductId}}\", \"quantity\": \"0.000\" }]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "15g - Fechas inválidas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Fecha calendario inválida devuelve mensaje específico\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Verifica las fechas de emisión y vencimiento de la factura.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{mainCustomerId}}\",\n  \"issueDate\": \"2026-02-31\",\n  \"dueDate\": \"2026-03-01\",\n  \"lines\": [{ \"productId\": \"{{mainProductId}}\", \"quantity\": \"1.000\" }]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "15h - Factura no encontrada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Factura inexistente devuelve 404 y el mensaje acordado\", function () {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"No se encontró la factura solicitada.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/00000000-0000-4000-8000-000000000003"
+          }
+        },
+        {
+          "name": "16 - Crear factura borrador y validar cálculo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Borrador calculado desde el catálogo con importes exactos\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql(\"BORRADOR\");",
+                  "  pm.expect(body.number).to.eql(null);",
+                  "  pm.expect(body.message).to.eql(\"La factura se ha guardado como borrador correctamente.\");",
+                  "  pm.expect(body.currency).to.eql(\"USD\");",
+                  "  pm.expect(body.subtotal).to.eql(\"212.50\");",
+                  "  pm.expect(body.taxTotal).to.eql(\"14.88\");",
+                  "  pm.expect(body.total).to.eql(\"227.38\");",
+                  "  pm.collectionVariables.set(\"draftInvoiceId\", body.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{mainCustomerId}}\",\n  \"issueDate\": \"{{issueDate}}\",\n  \"dueDate\": \"{{dueDate}}\",\n  \"lines\": [\n    { \"productId\": \"{{mainProductId}}\", \"quantity\": \"2.500\" }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "17 - Listar facturas paginadas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Paginación devuelve metadatos y respeta pageSize=1\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.page).to.eql(1);",
+                  "  pm.expect(body.pageSize).to.eql(1);",
+                  "  pm.expect(body.items.length).to.be.at.most(1);",
+                  "  pm.expect(body.totalItems).to.be.a(\"number\");",
+                  "  pm.expect(body.totalPages).to.be.a(\"number\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/invoices?page=1&pageSize=1"
+          }
+        },
+        {
+          "name": "18 - Filtrar borradores por estado y cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Filtro devuelve el borrador QA del cliente seleccionado\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.items.some(invoice => invoice.id === pm.collectionVariables.get(\"draftInvoiceId\"))).to.eql(true);",
+                  "  pm.expect(body.items.every(invoice => invoice.status === \"BORRADOR\" && invoice.customerId === pm.collectionVariables.get(\"mainCustomerId\"))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/invoices?page=1&pageSize=20&status=BORRADOR&customerId={{mainCustomerId}}"
+          }
+        },
+        {
+          "name": "19 - Consultar factura borrador",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Consulta individual devuelve factura y línea\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.id).to.eql(pm.collectionVariables.get(\"draftInvoiceId\"));",
+                  "  pm.expect(body.lines).to.have.lengthOf(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}"
+          }
+        },
+        {
+          "name": "20 - Editar borrador y recalcular override de línea",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Borrador permite override y recalcula sus importes\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql(\"BORRADOR\");",
+                  "pm.expect(body.message).to.eql(\"Los cambios de la factura se han guardado correctamente.\");",
+                  "  pm.expect(body.dueDate).to.eql(pm.collectionVariables.get(\"laterDueDate\"));",
+                  "  pm.expect(body.subtotal).to.eql(\"150.00\");",
+                  "  pm.expect(body.taxTotal).to.eql(\"15.00\");",
+                  "  pm.expect(body.total).to.eql(\"165.00\");",
+                  "  pm.expect(body.lines[0].unitPrice).to.eql(\"100.00\");",
+                  "  pm.expect(body.lines[0].taxRate).to.eql(\"10.00\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dueDate\": \"{{laterDueDate}}\",\n  \"lines\": [\n    {\n      \"productId\": \"{{mainProductId}}\",\n      \"quantity\": \"1.500\",\n      \"unitPrice\": \"100.00\",\n      \"taxRate\": \"10.00\"\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}"
+          }
+        },
+        {
+          "name": "21 - Impedir eliminar cliente referenciado por factura",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Cliente referenciado devuelve 409 RESOURCE_IN_USE\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"RESOURCE_IN_USE\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"No es posible eliminar este cliente porque tiene facturas asociadas.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/customers/{{mainCustomerId}}"
+          }
+        },
+        {
+          "name": "22 - Impedir eliminar producto referenciado por factura",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Producto referenciado devuelve 409 RESOURCE_IN_USE\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"RESOURCE_IN_USE\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"No es posible eliminar este producto porque está incluido en una o más facturas.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/products/{{mainProductId}}"
+          }
+        },
+        {
+          "name": "23 - Rechazar pago de borrador",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Pagar borrador devuelve 409 INVALID_INVOICE_TRANSITION\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"INVALID_INVOICE_TRANSITION\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"No es posible registrar el pago de una factura que todavía no ha sido emitida.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}/pay"
+          }
+        },
+        {
+          "name": "29b - Rechazar edición de factura pagada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Editar pagada devuelve el mensaje específico del estado\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"INVOICE_NOT_EDITABLE\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Esta factura ya fue pagada y no permite modificaciones.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dueDate\": \"{{dueDate}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}"
+          }
+        },
+        {
+          "name": "29c - Rechazar pago duplicado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Pagar una factura pagada devuelve el mensaje acordado\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"INVALID_INVOICE_TRANSITION\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Esta factura ya se encuentra pagada.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}/pay"
+          }
+        },
+        {
+          "name": "24 - Rechazar anulación de borrador",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Anular borrador devuelve 409 INVALID_INVOICE_TRANSITION\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"INVALID_INVOICE_TRANSITION\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Prueba de transición inválida\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}/cancel"
+          }
+        },
+        {
+          "name": "25 - Emitir factura y asignar número",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Emisión asigna número INV-AAAA-000001\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql(\"EMITIDA\");",
+                  "  pm.expect(body.number).to.match(/^INV-\\d{4}-\\d{6}$/);",
+                  "  pm.expect(body.message).to.eql(\"La factura se ha emitido correctamente.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}/issue"
+          }
+        },
+        {
+          "name": "25b - Intentar emitir nuevamente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Reemitir factura devuelve 409 y el mensaje acordado\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"INVALID_INVOICE_TRANSITION\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Esta factura ya fue emitida y tiene un número asignado.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}/issue"
+          }
+        },
+        {
+          "name": "26 - Filtrar facturas emitidas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Filtro por EMITIDA y cliente incluye la factura QA\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.items.some(invoice => invoice.id === pm.collectionVariables.get(\"draftInvoiceId\"))).to.eql(true);",
+                  "  pm.expect(body.items.every(invoice => invoice.status === \"EMITIDA\")).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/invoices?page=1&pageSize=20&status=EMITIDA&customerId={{mainCustomerId}}"
+          }
+        },
+        {
+          "name": "27 - Consultar factura emitida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"La factura emitida conserva el número asignado\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.id).to.eql(pm.collectionVariables.get(\"draftInvoiceId\"));",
+                  "  pm.expect(body.status).to.eql(\"EMITIDA\");",
+                  "  pm.expect(body.number).to.match(/^INV-\\d{4}-\\d{6}$/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}"
+          }
+        },
+        {
+          "name": "28 - Rechazar edición de factura emitida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Editar emitida devuelve 409 INVOICE_NOT_EDITABLE\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"INVOICE_NOT_EDITABLE\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Esta factura ya fue emitida y no permite modificaciones.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dueDate\": \"{{dueDate}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}"
+          }
+        },
+        {
+          "name": "29 - Pagar factura emitida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Pago cambia el estado a PAGADA\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql(\"PAGADA\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"La factura se ha marcado como pagada correctamente.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}/pay"
+          }
+        },
+        {
+          "name": "30 - Rechazar anulación de factura pagada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Anular pagada devuelve 409 INVALID_INVOICE_TRANSITION\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"INVALID_INVOICE_TRANSITION\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"No es posible anular una factura que ya ha sido pagada.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"No se permite anular una factura pagada\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices/{{draftInvoiceId}}/cancel"
+          }
+        },
+        {
+          "name": "31 - Crear segunda factura para probar anulación válida",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Segundo borrador creado (201)\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().status).to.eql(\"BORRADOR\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"La factura se ha guardado como borrador correctamente.\");",
+                  "  pm.collectionVariables.set(\"cancelInvoiceId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{mainCustomerId}}\",\n  \"issueDate\": \"{{issueDate}}\",\n  \"dueDate\": \"{{dueDate}}\",\n  \"lines\": [\n    { \"productId\": \"{{mainProductId}}\", \"quantity\": \"1.000\" }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "32 - Emitir segunda factura",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Segunda factura emitida (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql(\"EMITIDA\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"La factura se ha emitido correctamente.\");",
+                  "  pm.expect(pm.response.json().number).to.match(/^INV-\\d{4}-\\d{6}$/);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{cancelInvoiceId}}/issue"
+          }
+        },
+        {
+          "name": "32b - Rechazar anulación sin motivo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Anulación sin motivo devuelve 400 con el mensaje acordado\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Indica el motivo de anulación de la factura.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices/{{cancelInvoiceId}}/cancel"
+          }
+        },
+        {
+          "name": "33 - Anular factura emitida con motivo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Factura emitida pasa a ANULADA y conserva el motivo\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.status).to.eql(\"ANULADA\");",
+                  "  pm.expect(body.cancellationReason).to.eql(`Prueba QA ${pm.collectionVariables.get(\"runId\")}`);",
+                  "  pm.expect(body.message).to.eql(\"La factura se ha anulado correctamente.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Prueba QA {{runId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices/{{cancelInvoiceId}}/cancel"
+          }
+        },
+        {
+          "name": "33b - Rechazar edición de factura anulada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Editar anulada devuelve el mensaje específico del estado\", function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().code).to.eql(\"INVOICE_NOT_EDITABLE\");",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Esta factura está anulada y no permite modificaciones.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dueDate\": \"{{dueDate}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices/{{cancelInvoiceId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Concurrencia (preparar y enviar manualmente)",
+      "description": "No ejecutar las solicitudes de emisión en Collection Runner: preparar primero los borradores y luego enviar las solicitudes indicadas desde pestañas separadas, simultáneamente.",
+      "item": [
+        {
+          "name": "Preparar borrador concurrente A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Borrador A preparado\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"raceInvoiceAId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{mainCustomerId}}\",\n  \"issueDate\": \"{{issueDate}}\",\n  \"dueDate\": \"{{dueDate}}\",\n  \"lines\": [{ \"productId\": \"{{mainProductId}}\", \"quantity\": \"1.000\" }]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "Preparar borrador concurrente B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Borrador B preparado\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"raceInvoiceBId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{mainCustomerId}}\",\n  \"issueDate\": \"{{issueDate}}\",\n  \"dueDate\": \"{{dueDate}}\",\n  \"lines\": [{ \"productId\": \"{{mainProductId}}\", \"quantity\": \"1.000\" }]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "Preparar borrador para doble emisión",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Borrador de doble emisión preparado\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"raceSameInvoiceId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{mainCustomerId}}\",\n  \"issueDate\": \"{{issueDate}}\",\n  \"dueDate\": \"{{dueDate}}\",\n  \"lines\": [{ \"productId\": \"{{mainProductId}}\", \"quantity\": \"1.000\" }]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/invoices"
+          }
+        },
+        {
+          "name": "Emisión concurrente A (enviar simultáneamente con B)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"La emisión concurrente A termina en 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const number = pm.response.json().number;",
+                  "  pm.expect(number).to.match(/^INV-\\d{4}-\\d{6}$/);",
+                  "  pm.collectionVariables.set(\"raceNumberA\", number);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{raceInvoiceAId}}/issue"
+          }
+        },
+        {
+          "name": "Emisión concurrente B (enviar simultáneamente con A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"La emisión concurrente B termina en 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const number = pm.response.json().number;",
+                  "  pm.expect(number).to.match(/^INV-\\d{4}-\\d{6}$/);",
+                  "  pm.collectionVariables.set(\"raceNumberB\", number);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{raceInvoiceBId}}/issue"
+          }
+        },
+        {
+          "name": "Verificar consecutivos de emisiones A y B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const numberA = pm.collectionVariables.get(\"raceNumberA\");",
+                  "const numberB = pm.collectionVariables.get(\"raceNumberB\");",
+                  "pm.test(\"Las emisiones paralelas recibieron números consecutivos del mismo año\", function () {",
+                  "  pm.expect(numberA).to.match(/^INV-\\d{4}-\\d{6}$/);",
+                  "  pm.expect(numberB).to.match(/^INV-\\d{4}-\\d{6}$/);",
+                  "  pm.expect(numberA.slice(0, -6)).to.eql(numberB.slice(0, -6));",
+                  "  pm.expect(Math.abs(Number(numberA.slice(-6)) - Number(numberB.slice(-6)))).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "Doble emisión misma factura - solicitud 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Solicitud termina en 200 o conflicto esperado 409\", function () {",
+                  "  pm.expect([200, 409]).to.include(pm.response.code);",
+                  "  if (pm.response.code === 409) pm.expect(pm.response.json().code).to.eql(\"INVALID_INVOICE_TRANSITION\");",
+                  "  if (pm.response.code === 200) pm.expect(pm.response.json().status).to.eql(\"EMITIDA\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{raceSameInvoiceId}}/issue"
+          }
+        },
+        {
+          "name": "Doble emisión misma factura - solicitud 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Solicitud termina en 200 o conflicto esperado 409\", function () {",
+                  "  pm.expect([200, 409]).to.include(pm.response.code);",
+                  "  if (pm.response.code === 409) pm.expect(pm.response.json().code).to.eql(\"INVALID_INVOICE_TRANSITION\");",
+                  "  if (pm.response.code === 200) pm.expect(pm.response.json().status).to.eql(\"EMITIDA\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/invoices/{{raceSameInvoiceId}}/issue"
+          }
+        }
+      ]
+    }
+  ]
+}

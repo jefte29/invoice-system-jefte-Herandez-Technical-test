@@ -13,7 +13,7 @@ export class CancelInvoiceUseCase {
     private readonly invoices: InvoiceRepository,
   ) {}
 
-  async execute(id: string, reason?: string | null, now: Date = new Date()): Promise<Invoice> {
+  async execute(id: string, reason: string, now: Date = new Date()): Promise<Invoice> {
     const invoice = await this.invoices.findById(id);
     if (!invoice) {
       throw new InvoiceNotFoundError(id);

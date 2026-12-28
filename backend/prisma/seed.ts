@@ -121,6 +121,7 @@ async function main(): Promise<void> {
           create: [
             {
               id: '44444444-4444-4444-8444-444444444401',
+              position: 0,
               productId: p1.id,
               productCodeSnapshot: p1.code,
               productNameSnapshot: p1.name,
@@ -134,6 +135,7 @@ async function main(): Promise<void> {
             },
             {
               id: '44444444-4444-4444-8444-444444444402',
+              position: 1,
               productId: p2.id,
               productCodeSnapshot: p2.code,
               productNameSnapshot: p2.name,

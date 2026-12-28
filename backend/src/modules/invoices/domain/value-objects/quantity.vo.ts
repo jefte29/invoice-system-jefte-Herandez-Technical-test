@@ -13,16 +13,26 @@ export class Quantity {
     try {
       decimal = parseStrictDecimal(input, 'quantity');
     } catch {
-      throw new InvalidInvoiceDataError('La cantidad debe ser un valor decimal válido.');
+      throw new InvalidInvoiceDataError(
+        'La cantidad debe ser mayor que cero y tener como máximo tres decimales.',
+        400,
+        'INVALID_INVOICE_QUANTITY',
+      );
     }
 
     if (decimal.lte(0)) {
-      throw new InvalidInvoiceDataError('La cantidad debe ser mayor que cero.');
+      throw new InvalidInvoiceDataError(
+        'La cantidad debe ser mayor que cero y tener como máximo tres decimales.',
+        400,
+        'INVALID_INVOICE_QUANTITY',
+      );
     }
 
     if (decimal.decimalPlaces() > 3) {
       throw new InvalidInvoiceDataError(
-        'La cantidad no puede tener más de tres decimales.',
+        'La cantidad debe ser mayor que cero y tener como máximo tres decimales.',
+        400,
+        'INVALID_INVOICE_QUANTITY',
       );
     }
 

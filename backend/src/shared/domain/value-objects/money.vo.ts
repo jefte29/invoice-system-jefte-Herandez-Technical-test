@@ -16,10 +16,22 @@ export class Money {
     try {
       decimal = parseStrictDecimal(input, fieldName);
     } catch {
-      throw new ValidationDomainError(`${fieldName} debe ser un importe decimal válido.`);
+      throw new ValidationDomainError(
+        `${fieldName} debe ser un importe decimal válido.`,
+        'INVALID_AMOUNT',
+      );
     }
     if (decimal.isNegative()) {
-      throw new ValidationDomainError(`${fieldName} no puede ser negativo.`);
+      if (fieldName === 'unitPrice') {
+        throw new ValidationDomainError(
+          'El precio del producto debe ser mayor o igual a cero.',
+          'NEGATIVE_PRICE',
+        );
+      }
+      throw new ValidationDomainError(
+        `${fieldName} no puede ser negativo.`,
+        'NEGATIVE_AMOUNT',
+      );
     }
     return new Money(decimal);
   }
@@ -35,7 +47,10 @@ export class Money {
   multiplyByDecimal(factor: DecimalValue): Money {
     const result = this.value.times(factor);
     if (result.isNegative()) {
-      throw new ValidationDomainError('El resultado monetario no puede ser negativo.');
+      throw new ValidationDomainError(
+        'El resultado monetario no puede ser negativo.',
+        'NEGATIVE_CALCULATION_RESULT',
+      );
     }
     return new Money(result);
   }

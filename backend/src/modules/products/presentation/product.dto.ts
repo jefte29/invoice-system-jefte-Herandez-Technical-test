@@ -5,11 +5,32 @@ import {
   IsString,
   Matches,
   MaxLength,
+  Validate,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
 } from 'class-validator';
 import { Product } from '../domain/product.entity';
 
 const DECIMAL_PRICE_REGEX = /^\d+(?:\.\d{1,2})?$/;
+const NEGATIVE_DECIMAL_PRICE_REGEX = /^\s*-\d+(?:\.\d+)?$/;
 const DECIMAL_RATE_REGEX = /^(?:0|7|10|15)(?:\.0{1,2})?$/;
+
+/** Separates negative product prices from other invalid decimal formats. */
+@ValidatorConstraint({ name: 'nonNegativeUnitPrice', async: false })
+class NonNegativeUnitPriceConstraint implements ValidatorConstraintInterface {
+  /** Detects negative decimal inputs separately from malformed price formats. */
+  validate(value: unknown): boolean {
+    return (
+      typeof value !== 'string' ||
+      !NEGATIVE_DECIMAL_PRICE_REGEX.test(value)
+    );
+  }
+
+  /** Returns the user-facing message reserved for negative product prices. */
+  defaultMessage(): string {
+    return 'El precio del producto debe ser mayor o igual a cero.';
+  }
+}
 
 export class CreateProductDto {
   @ApiProperty({ example: 'SRV-CONS-01' })
@@ -31,8 +52,9 @@ export class CreateProductDto {
 
   @ApiProperty({ example: '85.00', description: 'Precio unitario en USD (máximo 2 decimales)' })
   @IsString()
+  @Validate(NonNegativeUnitPriceConstraint)
   @Matches(DECIMAL_PRICE_REGEX, {
-    message: 'unitPrice debe ser un decimal no negativo con máximo 2 decimales.',
+    message: 'unitPrice debe ser un decimal con máximo 2 decimales.',
   })
   unitPrice!: string;
 
@@ -42,7 +64,7 @@ export class CreateProductDto {
   })
   @IsString()
   @Matches(DECIMAL_RATE_REGEX, {
-    message: 'taxRate debe ser 0, 7, 10 o 15 (opcionalmente con .00).',
+    message: 'Selecciona un porcentaje de ITBMS válido.',
   })
   taxRate!: string;
 }
@@ -91,4 +113,10 @@ export class ProductResponseDto {
       updatedAt: data.updatedAt.toISOString(),
     };
   }
+}
+
+/** Respuesta del DELETE exitoso de un producto o servicio. */
+export class ProductDeleteResponseDto {
+  @ApiProperty({ example: 'El producto se ha eliminado correctamente.' })
+  message!: string;
 }

@@ -74,3 +74,15 @@ export class CustomerResponseDto {
     };
   }
 }
+
+/** Respuesta de actualización que conserva el cliente y agrega el mensaje de éxito. */
+export class CustomerUpdateResponseDto extends CustomerResponseDto {
+  @ApiProperty({ example: 'Se ha modificado el dato correctamente.' })
+  message!: string;
+}
+
+/** Respuesta del DELETE exitoso de un cliente. */
+export class CustomerDeleteResponseDto {
+  @ApiProperty({ example: 'El cliente se ha eliminado correctamente.' })
+  message!: string;
+}

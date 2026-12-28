@@ -3,7 +3,6 @@ import {
   CUSTOMER_REPOSITORY,
   type CustomerRepository,
 } from '../../../customers/application/customer.repository';
-import { CustomerNotFoundError } from '../../../customers/domain/customer.errors';
 import {
   PRODUCT_REPOSITORY,
   type ProductRepository,
@@ -11,6 +10,7 @@ import {
 import { CustomerSnapshot, Invoice } from '../../domain/entities/invoice.entity';
 import { InvoiceStatus } from '../../domain/enums/invoice-status.enum';
 import {
+  InvoiceCustomerNotFoundError,
   InvoiceNotEditableError,
   InvoiceNotFoundError,
 } from '../../domain/errors/invoice.errors';
@@ -53,7 +53,7 @@ export class UpdateDraftInvoiceUseCase {
     if (input.customerId !== undefined) {
       const customer = await this.customers.findById(input.customerId);
       if (!customer) {
-        throw new CustomerNotFoundError(input.customerId);
+        throw new InvoiceCustomerNotFoundError(input.customerId);
       }
       customerSnapshot = {
         customerId: customer.id,

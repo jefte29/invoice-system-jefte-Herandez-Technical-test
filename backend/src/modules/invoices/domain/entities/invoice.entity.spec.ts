@@ -2,7 +2,6 @@ import { InvoiceStatus } from '../enums/invoice-status.enum';
 import {
   InvalidInvoiceDataError,
   InvalidInvoiceTransitionError,
-  InvoiceNotEditableError,
 } from '../errors/invoice.errors';
 import { InvoiceLine } from '../value-objects/invoice-line.vo';
 import { InvoiceNumber } from '../value-objects/invoice-number.vo';
@@ -78,7 +77,7 @@ describe('Invoice Aggregate Root', () => {
         dueDate: '2026-12-30',
         lines: [],
       }),
-    ).toThrow(InvalidInvoiceDataError);
+    ).toThrow('Agrega al menos un producto o servicio antes de guardar la factura.');
 
     expect(() =>
       Invoice.createDraft({
@@ -88,7 +87,7 @@ describe('Invoice Aggregate Root', () => {
         dueDate: '2026-12-20',
         lines: [makeLine()],
       }),
-    ).toThrow(InvalidInvoiceDataError);
+    ).toThrow('Verifica las fechas de emisión y vencimiento de la factura.');
   });
 
   it('permite transiciones válidas BORRADOR -> EMITIDA -> PAGADA y guarda motivo al anular', () => {
@@ -131,17 +130,47 @@ describe('Invoice Aggregate Root', () => {
       lines: [makeLine()],
     });
 
-    expect(() => draft.markAsPaid(now)).toThrow(InvalidInvoiceTransitionError);
+    expect(() => draft.markAsPaid(now)).toThrow(
+      'No es posible registrar el pago de una factura que todavía no ha sido emitida.',
+    );
     expect(() => draft.cancel('motivo', now)).toThrow(InvalidInvoiceTransitionError);
 
     draft.issue(InvoiceNumber.fromParts(2026, 1), now);
-    expect(() => draft.updateDraft({ dueDate: '2027-02-01' })).toThrow(InvoiceNotEditableError);
+    expect(() => draft.updateDraft({ dueDate: '2027-02-01' })).toThrow(
+      'Esta factura ya fue emitida y no permite modificaciones.',
+    );
     expect(() => draft.issue(InvoiceNumber.fromParts(2026, 2), now)).toThrow(
-      InvalidInvoiceTransitionError,
+      'Esta factura ya fue emitida y tiene un número asignado.',
     );
 
     draft.markAsPaid(now);
-    expect(() => draft.cancel('ya pagada', now)).toThrow(InvalidInvoiceTransitionError);
+    expect(() => draft.markAsPaid(now)).toThrow('Esta factura ya se encuentra pagada.');
+    expect(() => draft.cancel('ya pagada', now)).toThrow(
+      'No es posible anular una factura que ya ha sido pagada.',
+    );
+    expect(() => draft.updateDraft({ dueDate: '2027-02-01' })).toThrow(
+      'Esta factura ya fue pagada y no permite modificaciones.',
+    );
+  });
+
+  it('requiere motivo no vacío para anular una factura emitida', () => {
+    const now = new Date('2026-12-26T18:00:00.000Z');
+    const invoice = Invoice.createDraft({
+      id: 'id-cancel-reason',
+      customer: SAMPLE_CUSTOMER,
+      issueDate: '2026-12-26',
+      dueDate: '2027-01-25',
+      lines: [makeLine()],
+    });
+    invoice.issue(InvoiceNumber.fromParts(2026, 1), now);
+
+    expect(() => invoice.cancel('   ', now)).toThrow(
+      'Indica el motivo de anulación de la factura.',
+    );
+    invoice.cancel('Cliente solicitó corrección.', now);
+    expect(() => invoice.updateDraft({ dueDate: '2027-02-01' })).toThrow(
+      'Esta factura está anulada y no permite modificaciones.',
+    );
   });
 
   it('bloquea emitir una factura con issueDate futura en America/Panama', () => {

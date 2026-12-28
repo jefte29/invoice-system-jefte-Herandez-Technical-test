@@ -20,6 +20,7 @@ import {
 } from '../application/product.use-cases';
 import {
   CreateProductDto,
+  ProductDeleteResponseDto,
   ProductResponseDto,
   UpdateProductDto,
 } from './product.dto';
@@ -39,6 +40,7 @@ export class ProductsController {
   @Post()
   @ApiOperation({ summary: 'Crear un producto o servicio' })
   @ApiResponse({ status: 201, type: ProductResponseDto })
+  @ApiResponse({ status: 400, description: 'Datos inválidos' })
   @ApiResponse({ status: 409, description: 'Código duplicado' })
   async create(@Body() dto: CreateProductDto): Promise<ProductResponseDto> {
     const product = await this.createProduct.execute(dto);
@@ -58,6 +60,7 @@ export class ProductsController {
   @Get(':id')
   @ApiOperation({ summary: 'Obtener un producto/servicio por ID' })
   @ApiResponse({ status: 200, type: ProductResponseDto })
+  @ApiResponse({ status: 400, description: 'Identificador inválido' })
   @ApiResponse({ status: 404, description: 'Producto no encontrado' })
   async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<ProductResponseDto> {
     const product = await this.getProductById.execute(id);
@@ -68,6 +71,9 @@ export class ProductsController {
   @Patch(':id')
   @ApiOperation({ summary: 'Actualizar un producto o servicio' })
   @ApiResponse({ status: 200, type: ProductResponseDto })
+  @ApiResponse({ status: 400, description: 'Datos inválidos' })
+  @ApiResponse({ status: 404, description: 'Producto no encontrado' })
+  @ApiResponse({ status: 409, description: 'Código duplicado' })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateProductDto,
@@ -85,11 +91,16 @@ export class ProductsController {
 
   /* Elimina un producto o servicio solo si no aparece en facturas. */
   @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Eliminar un producto/servicio no usado en facturas' })
-  @ApiResponse({ status: 204, description: 'Producto eliminado' })
-  @ApiResponse({ status: 409, description: 'Producto en uso por facturas' })
-  async remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+  @ApiResponse({ status: 200, type: ProductDeleteResponseDto })
+  @ApiResponse({ status: 400, description: 'Identificador inválido' })
+  @ApiResponse({ status: 404, description: 'Producto no encontrado' })
+  @ApiResponse({ status: 409, description: 'Producto asociado a facturas' })
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ProductDeleteResponseDto> {
     await this.deleteProduct.execute(id);
+    return { message: 'El producto se ha eliminado correctamente.' };
   }
 }

@@ -33,7 +33,7 @@ export class PrismaIssueInvoiceAdapter implements IssueInvoicePort {
 
       const record = await tx.invoice.findUnique({
         where: { id: invoiceId },
-        include: { lines: { orderBy: { id: 'asc' } } },
+        include: { lines: { orderBy: { position: 'asc' } } },
       });
       if (!record) {
         throw new InvoiceNotFoundError(invoiceId);
@@ -77,7 +77,7 @@ export class PrismaIssueInvoiceAdapter implements IssueInvoicePort {
 
       if (updateResult.count !== 1) {
         throw new InvalidInvoiceTransitionError(
-          'La factura ya no está en estado BORRADOR o fue emitida por otra solicitud.',
+          'Esta factura ya fue emitida y tiene un número asignado.',
         );
       }
 

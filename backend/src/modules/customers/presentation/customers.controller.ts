@@ -19,8 +19,10 @@ import {
   UpdateCustomerUseCase,
 } from '../application/customer.use-cases';
 import {
+  CustomerDeleteResponseDto,
   CreateCustomerDto,
   CustomerResponseDto,
+  CustomerUpdateResponseDto,
   UpdateCustomerDto,
 } from './customer.dto';
 
@@ -39,6 +41,7 @@ export class CustomersController {
   @Post()
   @ApiOperation({ summary: 'Crear un cliente' })
   @ApiResponse({ status: 201, type: CustomerResponseDto })
+  @ApiResponse({ status: 400, description: 'Datos inválidos' })
   @ApiResponse({ status: 409, description: 'Identificación fiscal duplicada' })
   async create(@Body() dto: CreateCustomerDto): Promise<CustomerResponseDto> {
     const customer = await this.createCustomer.execute(dto);
@@ -58,6 +61,7 @@ export class CustomersController {
   @Get(':id')
   @ApiOperation({ summary: 'Obtener un cliente por ID' })
   @ApiResponse({ status: 200, type: CustomerResponseDto })
+  @ApiResponse({ status: 400, description: 'Identificador inválido' })
   @ApiResponse({ status: 404, description: 'Cliente no encontrado' })
   async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<CustomerResponseDto> {
     const customer = await this.getCustomerById.execute(id);
@@ -67,11 +71,15 @@ export class CustomersController {
   /** Actualiza los campos proporcionados de un cliente existente. */
   @Patch(':id')
   @ApiOperation({ summary: 'Actualizar un cliente' })
-  @ApiResponse({ status: 200, type: CustomerResponseDto })
+  @ApiResponse({ status: 200, type: CustomerUpdateResponseDto })
+  @ApiResponse({ status: 400, description: 'Datos inválidos' })
+  @ApiResponse({ status: 404, description: 'Cliente no encontrado' })
+  @ApiResponse({ status: 409, description: 'Identificación fiscal duplicada' })
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCustomerDto,
-  ): Promise<CustomerResponseDto> {
+  ): Promise<CustomerUpdateResponseDto> {
+    const changedFields = Object.keys(dto);
     const customer = await this.updateCustomer.execute({
       id,
       name: dto.name,
@@ -80,16 +88,32 @@ export class CustomersController {
       address: dto.address,
       phone: dto.phone,
     });
-    return CustomerResponseDto.fromDomain(customer);
+    const message =
+      changedFields.length === 1
+        ? `Se ha modificado el campo "${changedFields[0]}" correctamente.`
+        : changedFields.length > 1
+          ? `Se han modificado correctamente los campos: ${changedFields.join(', ')}.`
+          : 'No se modificó ningún campo.';
+
+    return Object.assign(
+      new CustomerUpdateResponseDto(),
+      CustomerResponseDto.fromDomain(customer),
+      { message },
+    );
   }
 
   /** Elimina un cliente solo si no tiene facturas asociadas. */
   @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Eliminar un cliente sin facturas asociadas' })
-  @ApiResponse({ status: 204, description: 'Cliente eliminado' })
-  @ApiResponse({ status: 409, description: 'Cliente en uso por facturas' })
-  async remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
+  @ApiResponse({ status: 200, type: CustomerDeleteResponseDto })
+  @ApiResponse({ status: 400, description: 'Identificador inválido' })
+  @ApiResponse({ status: 404, description: 'Cliente no encontrado' })
+  @ApiResponse({ status: 409, description: 'Cliente con facturas asociadas' })
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<CustomerDeleteResponseDto> {
     await this.deleteCustomer.execute(id);
+    return { message: 'El cliente se ha eliminado correctamente.' };
   }
 }

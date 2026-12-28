@@ -11,6 +11,15 @@ describe('Invoice & Shared Value Objects', () => {
       expect(a.add(b).toString()).toBe('0.30');
     });
 
+    it('mantiene mensajes específicos para precios y cálculos monetarios inválidos', () => {
+      expect(() => Money.from('-0.01', 'unitPrice')).toThrow(
+        'El precio del producto debe ser mayor o igual a cero.',
+      );
+      expect(() => Money.from('abc', 'subtotal')).toThrow(
+        'subtotal debe ser un importe decimal válido.',
+      );
+    });
+
     it('rechaza valores negativos y cadenas no numéricas', () => {
       expect(() => Money.from('-0.01')).toThrow();
       expect(() => Money.from('abc')).toThrow();
@@ -26,7 +35,9 @@ describe('Invoice & Shared Value Objects', () => {
     });
 
     it('rechaza tasas fuera del catálogo MVP', () => {
-      expect(() => TaxRate.from('5')).toThrow();
+      expect(() => TaxRate.from('5')).toThrow(
+        'Selecciona un porcentaje de ITBMS válido.',
+      );
       expect(() => TaxRate.from('12.5')).toThrow();
       expect(() => TaxRate.from('-7')).toThrow();
     });
