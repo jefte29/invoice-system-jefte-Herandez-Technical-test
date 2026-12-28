@@ -127,8 +127,8 @@ No intentar implementar todos los extras. La calidad de la funcionalidad base va
 **Prioridad acordada:**
 
 1. **Health check (`GET /api/health`).** Seleccionado para verificar disponibilidad de la API y conectividad con PostgreSQL.
-2. **Reporte mensual simple, solo si sobra tiempo.** Hacerlo únicamente cuando todos los requisitos principales, Docker Compose y las pruebas críticas estén terminados.
-3. **Otros extras (opcionales, no comprometidos):** logging estructurado/`correlationId` y CI básica de GitHub Actions solo si queda margen.
+2. **Reporte mensual por cliente, solo si sobra tiempo.** Iniciarlo únicamente cuando todos los requisitos principales, Docker Compose y las pruebas críticas estén terminados. Mantener el alcance de solo lectura y usar PostgreSQL existente, sin Redis ni servicios externos.
+3. **Otros extras (opcionales, no comprometidos):** logging estructurado/`correlationId` y CI básica de GitHub Actions solo si queda margen. El `correlationId` se deja para el final, después de completar y validar el reporte.
 
 **No priorizar en esta prueba:** autenticación/JWT y login (requieren usuarios, contraseñas, autorización y flujos adicionales), Redis (no hay una necesidad de rendimiento demostrada), Excel/PDF (trabajo de formato que no fortalece el núcleo), pagos parciales (cambian el modelo y las reglas de saldo), soft delete + auditoría (añaden reglas y consultas), ni eventos de dominio sin consumidor real.
 
@@ -1436,14 +1436,29 @@ El siguiente plan presupone unas 8–10 horas efectivas distribuidas en dos día
 - [x] Ampliar las tablas en escritorio y añadir en el listado de facturas el acceso directo para editar borradores (icono de lápiz).
 - [x] Unificar la tipografía de las tres tablas y paginar Clientes y Productos (10 por página; se pagina en el frontend porque la API entrega el catálogo completo).
 - [x] Mostrar ejemplos del formato esperado en los campos de los formularios de clientes y productos.
+- [x] Corregir los botones Editar/Eliminar de Clientes y Productos, que quedaban recortados con textos largos (los textos se parten y en anchos intermedios los botones se apilan).
 
 **Resultado:** UI mínima completa según el enunciado.
 
 #### Fase 9. Nice-to-have seleccionado (30–45 min)
 
-- [ ] Implementar `GET /api/health`.
-- [ ] Solo si el núcleo está estable y sobra tiempo, iniciar reporte mensual simple.
-- [ ] Opcionales secundarios (no comprometidos): correlationId/logging estructurado y workflow de CI.
+- [x] Implementar `GET /api/health`.
+- [ ] Confirmar que los requisitos principales, Docker Compose y las pruebas críticas están completos antes de iniciar el reporte mensual. (Pendiente: falta completar Compose; se decidió hacer antes el reporte.)
+- [x] Mantener el reporte como consulta de solo lectura sobre PostgreSQL existente, sin Redis ni servicios externos.
+- [x] Agrupar por mes de `issueDate` y por `customerId`; mostrar el nombre actual del cliente como etiqueta.
+- [x] Definir los estados del reporte: facturado = `EMITIDA` + `PAGADA`; cobrado = `PAGADA`; pendiente = `EMITIDA`; excluir `BORRADOR` y `ANULADA`.
+- [x] Definir el contrato: `GET /api/reports/monthly?fromMonth=YYYY-MM&toMonth=YYYY-MM`, con `customerId=UUID` opcional.
+- [x] Validar formato de ambos meses, que el mes inicial no sea posterior al final y un período máximo acotado (propuesta: 24 meses).
+- [x] Crear una consulta de aplicación de solo lectura y un puerto de lectura para el reporte, siguiendo la arquitectura del backend.
+- [x] Implementar el adaptador Prisma/PostgreSQL en infraestructura y ejecutar la agregación en la base de datos por mes, cliente y estado; no sumar todas las facturas en memoria ni calcular importes en el frontend.
+- [x] Añadir controlador/DTO para validar los filtros y devolver por fila al menos `month`, `customerId`, `customerName`, `invoiceCount`, `invoicedTotal`, `collectedTotal` y `pendingTotal`.
+- [x] Mantener importes como strings decimales en el contrato de respuesta.
+- [x] Añadir pruebas de agrupación por mes/cliente, inclusión y exclusión de estados, límites de mes/año, período vacío, filtros inválidos y precisión decimal.
+- [x] Probar desde Postman con varios clientes y meses; verificar status, estructura y totales comparándolos con las facturas persistidas. (Carpeta «Reporte mensual» de la colección, ejecutada con Newman: 21/21.)
+- [x] Crear una vista sencilla en el frontend con filtros de período/cliente y tabla de resultados; mostrar los valores devueltos por la API sin recalcularlos.
+- [x] Verificar el flujo integrado frontend → API → PostgreSQL y documentar el endpoint. (`docs/reporte-mensual.md`)
+- [x] Marcar el reporte como listo solo cuando pasen las pruebas automatizadas, Postman y la verificación integrada, y los totales coincidan con las facturas persistidas.
+- [ ] Dejar logging estructurado/`correlationId` y CI básica de GitHub Actions como extras secundarios; abordar `correlationId` únicamente al final, después de completar y validar el reporte.
 
 **Resultado:** extras pequeños que no comprometen el alcance obligatorio.
 

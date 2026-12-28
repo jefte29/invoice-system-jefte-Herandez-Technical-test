@@ -28,6 +28,10 @@ export function AppLayout() {
               <Icon name="products" />
               Productos
             </NavLink>
+            <NavLink to="/reportes" className="nav-link">
+              <Icon name="reports" />
+              Reportes
+            </NavLink>
           </nav>
         </div>
       </header>

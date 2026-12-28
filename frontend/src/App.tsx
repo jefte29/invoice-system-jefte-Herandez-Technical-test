@@ -7,6 +7,7 @@ import { InvoiceFormPage } from './features/invoices/InvoiceFormPage'
 import { InvoiceListPage } from './features/invoices/InvoiceListPage'
 import { ProductFormPage } from './features/products/ProductFormPage'
 import { ProductListPage } from './features/products/ProductListPage'
+import { MonthlyReportPage } from './features/reports/MonthlyReportPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 function App() {
@@ -24,6 +25,7 @@ function App() {
         <Route path="productos" element={<ProductListPage />} />
         <Route path="productos/nuevo" element={<ProductFormPage />} />
         <Route path="productos/:id/editar" element={<ProductFormPage />} />
+        <Route path="reportes" element={<MonthlyReportPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

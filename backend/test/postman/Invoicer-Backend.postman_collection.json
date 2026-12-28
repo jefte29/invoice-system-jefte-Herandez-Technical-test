@@ -1409,6 +1409,613 @@
       ]
     },
     {
+      "name": "Reporte mensual (ejecutar la carpeta en orden)",
+      "description": "Autónoma: crea sus propios clientes, producto y facturas en el mes actual y el anterior, y compara los totales del reporte.",
+      "item": [
+        {
+          "name": "R01 - Crear cliente A del reporte",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const runId = pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\");",
+                  "pm.collectionVariables.set(\"reportRunId\", runId);",
+                  "// Panamá es UTC-5 todo el año; sin Intl también funciona en Newman",
+                  "const today = new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);",
+                  "const month = today.slice(0, 7);",
+                  "const previous = new Date(`${month}-01T00:00:00.000Z`);",
+                  "previous.setUTCDate(0);",
+                  "pm.collectionVariables.set(\"reportMonth\", month);",
+                  "pm.collectionVariables.set(\"reportPreviousMonth\", previous.toISOString().slice(0, 7));",
+                  "pm.collectionVariables.set(\"reportDate\", today);",
+                  "pm.collectionVariables.set(\"reportPreviousDate\", previous.toISOString().slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R01 - Crear cliente A del reporte\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"reportCustomerA\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/customers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Reporte A {{reportRunId}}\",\n  \"taxId\": \"REP-A-{{reportRunId}}\",\n  \"email\": \"reporte@example.com\",\n  \"address\": \"Panamá\",\n  \"phone\": \"+507 300-0000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "R02 - Crear cliente B del reporte",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R02 - Crear cliente B del reporte\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"reportCustomerB\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/customers",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Reporte B {{reportRunId}}\",\n  \"taxId\": \"REP-B-{{reportRunId}}\",\n  \"email\": \"reporte@example.com\",\n  \"address\": \"Panamá\",\n  \"phone\": \"+507 300-0000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "R03 - Crear producto del reporte",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R03 - Crear producto del reporte\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"reportProductId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/products",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"REP-{{reportRunId}}\",\n  \"name\": \"Servicio reporte\",\n  \"unitPrice\": \"100.00\",\n  \"taxRate\": \"7.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "R04 - Borrador A pendiente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R04 - Borrador A pendiente\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"reportInvoiceId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/invoices",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{reportCustomerA}}\",\n  \"issueDate\": \"{{reportDate}}\",\n  \"dueDate\": \"{{reportDate}}\",\n  \"lines\": [{ \"productId\": \"{{reportProductId}}\", \"quantity\": \"1\" }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "R05 - Emitir A pendiente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R05 - Emitir A pendiente\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/invoices/{{reportInvoiceId}}/issue"
+          }
+        },
+        {
+          "name": "R06 - Borrador A cobrada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R06 - Borrador A cobrada\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"reportInvoiceId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/invoices",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{reportCustomerA}}\",\n  \"issueDate\": \"{{reportDate}}\",\n  \"dueDate\": \"{{reportDate}}\",\n  \"lines\": [{ \"productId\": \"{{reportProductId}}\", \"quantity\": \"1\" }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "R07 - Emitir A cobrada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R07 - Emitir A cobrada\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/invoices/{{reportInvoiceId}}/issue"
+          }
+        },
+        {
+          "name": "R08 - Pagar A cobrada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R08 - Pagar A cobrada\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/invoices/{{reportInvoiceId}}/pay"
+          }
+        },
+        {
+          "name": "R09 - Borrador A anulada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R09 - Borrador A anulada\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"reportInvoiceId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/invoices",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{reportCustomerA}}\",\n  \"issueDate\": \"{{reportDate}}\",\n  \"dueDate\": \"{{reportDate}}\",\n  \"lines\": [{ \"productId\": \"{{reportProductId}}\", \"quantity\": \"1\" }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "R10 - Emitir A anulada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R10 - Emitir A anulada\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/invoices/{{reportInvoiceId}}/issue"
+          }
+        },
+        {
+          "name": "R11 - Anular A anulada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R11 - Anular A anulada\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/invoices/{{reportInvoiceId}}/cancel",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"reason\": \"Prueba del reporte\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "R12 - Borrador A sin emitir",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R12 - Borrador A sin emitir\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"reportInvoiceId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/invoices",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{reportCustomerA}}\",\n  \"issueDate\": \"{{reportDate}}\",\n  \"dueDate\": \"{{reportDate}}\",\n  \"lines\": [{ \"productId\": \"{{reportProductId}}\", \"quantity\": \"1\" }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "R13 - Borrador B mes anterior",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R13 - Borrador B mes anterior\", function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.collectionVariables.set(\"reportInvoiceId\", pm.response.json().id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/invoices",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerId\": \"{{reportCustomerB}}\",\n  \"issueDate\": \"{{reportPreviousDate}}\",\n  \"dueDate\": \"{{reportPreviousDate}}\",\n  \"lines\": [{ \"productId\": \"{{reportProductId}}\", \"quantity\": \"1\" }]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "R14 - Emitir B mes anterior",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R14 - Emitir B mes anterior\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/invoices/{{reportInvoiceId}}/issue"
+          }
+        },
+        {
+          "name": "R15 - Totales del cliente A sin borrador ni anulada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R15 - Totales del cliente A sin borrador ni anulada\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const row = pm.response.json().find(r => r.customerId === pm.collectionVariables.get(\"reportCustomerA\"));",
+                  "  pm.expect(row.month).to.eql(pm.collectionVariables.get(\"reportMonth\"));",
+                  "  pm.expect(row.invoiceCount).to.eql(2);",
+                  "  pm.expect(row.invoicedTotal).to.eql(\"214.00\");",
+                  "  pm.expect(row.collectedTotal).to.eql(\"107.00\");",
+                  "  pm.expect(row.pendingTotal).to.eql(\"107.00\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reports/monthly?fromMonth={{reportPreviousMonth}}&toMonth={{reportMonth}}"
+          }
+        },
+        {
+          "name": "R16 - Totales del cliente B en el mes anterior",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R16 - Totales del cliente B en el mes anterior\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const row = pm.response.json().find(r => r.customerId === pm.collectionVariables.get(\"reportCustomerB\"));",
+                  "  pm.expect(row.month).to.eql(pm.collectionVariables.get(\"reportPreviousMonth\"));",
+                  "  pm.expect(row.invoiceCount).to.eql(1);",
+                  "  pm.expect(row.invoicedTotal).to.eql(\"107.00\");",
+                  "  pm.expect(row.collectedTotal).to.eql(\"0.00\");",
+                  "  pm.expect(row.pendingTotal).to.eql(\"107.00\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reports/monthly?fromMonth={{reportPreviousMonth}}&toMonth={{reportMonth}}"
+          }
+        },
+        {
+          "name": "R17 - Filtrar por cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R17 - Filtrar por cliente\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const rows = pm.response.json();",
+                  "  pm.expect(rows).to.have.lengthOf(1);",
+                  "  pm.expect(rows[0].customerId).to.eql(pm.collectionVariables.get(\"reportCustomerB\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reports/monthly?fromMonth={{reportPreviousMonth}}&toMonth={{reportMonth}}&customerId={{reportCustomerB}}"
+          }
+        },
+        {
+          "name": "R18 - Período sin facturas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R18 - Período sin facturas\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reports/monthly?fromMonth=1990-01&toMonth=1990-12"
+          }
+        },
+        {
+          "name": "R19 - Rechazar rango invertido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R19 - Rechazar rango invertido\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"El mes inicial no puede ser posterior al mes final.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reports/monthly?fromMonth=2026-12&toMonth=2026-01"
+          }
+        },
+        {
+          "name": "R20 - Rechazar más de 24 meses",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R20 - Rechazar más de 24 meses\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"El período máximo del reporte es de 24 meses.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reports/monthly?fromMonth=2024-01&toMonth=2026-12"
+          }
+        },
+        {
+          "name": "R21 - Rechazar formato de mes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"R21 - Rechazar formato de mes\", function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().message).to.eql(\"Indica los meses del reporte con el formato AAAA-MM.\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reports/monthly?fromMonth=2026-13&toMonth=2026-12"
+          }
+        }
+      ]
+    },
+    {
       "name": "Concurrencia (preparar y enviar manualmente)",
       "description": "No ejecutar las solicitudes de emisión en Collection Runner: preparar primero los borradores y luego enviar las solicitudes indicadas desde pestañas separadas, simultáneamente.",
       "item": [

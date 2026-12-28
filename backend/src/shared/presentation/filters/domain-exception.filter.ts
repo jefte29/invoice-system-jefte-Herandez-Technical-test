@@ -32,6 +32,7 @@ const SPECIFIC_DOMAIN_VALIDATION_CODES = new Set([
   'INVOICE_LINES_REQUIRED',
   'INVALID_INVOICE_QUANTITY',
   'CANCELLATION_REASON_REQUIRED',
+  'INVALID_REPORT_PERIOD',
 ]);
 
 const SPECIFIC_VALIDATION_MESSAGES = new Set([
@@ -44,6 +45,7 @@ const SPECIFIC_VALIDATION_MESSAGES = new Set([
   'La cantidad debe ser mayor que cero y tener como máximo tres decimales.',
   'Verifica las fechas de emisión y vencimiento de la factura.',
   'Indica el motivo de anulación de la factura.',
+  'Indica los meses del reporte con el formato AAAA-MM.',
 ]);
 
 @Catch()
