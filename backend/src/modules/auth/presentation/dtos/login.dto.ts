@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsString, MaxLength } from 'class-validator';
 
-/** Validates the credentials accepted by the login endpoint. */
+/** Valida las credenciales que acepta el endpoint de inicio de sesión. */
 export class LoginDto {
   @ApiProperty({ example: 'admin@example.test' })
   @IsEmail()

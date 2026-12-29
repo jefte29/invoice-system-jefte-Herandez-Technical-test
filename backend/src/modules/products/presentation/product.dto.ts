@@ -15,10 +15,10 @@ const DECIMAL_PRICE_REGEX = /^\d+(?:\.\d{1,2})?$/;
 const NEGATIVE_DECIMAL_PRICE_REGEX = /^\s*-\d+(?:\.\d+)?$/;
 const DECIMAL_RATE_REGEX = /^(?:0|7|10|15)(?:\.0{1,2})?$/;
 
-/** Separates negative product prices from other invalid decimal formats. */
+// Distingue los precios negativos de otros formatos decimales no válidos
 @ValidatorConstraint({ name: 'nonNegativeUnitPrice', async: false })
 class NonNegativeUnitPriceConstraint implements ValidatorConstraintInterface {
-  /** Detects negative decimal inputs separately from malformed price formats. */
+  /** Detecta valores decimales negativos por separado de los formatos malformados. */
   validate(value: unknown): boolean {
     return (
       typeof value !== 'string' ||
@@ -26,7 +26,7 @@ class NonNegativeUnitPriceConstraint implements ValidatorConstraintInterface {
     );
   }
 
-  /** Returns the user-facing message reserved for negative product prices. */
+  // Devuelve el mensaje visible reservado para precios de producto negativos
   defaultMessage(): string {
     return 'El precio del producto debe ser mayor o igual a cero.';
   }
@@ -115,7 +115,7 @@ export class ProductResponseDto {
   }
 }
 
-/** Respuesta del DELETE exitoso de un producto o servicio. */
+// Respuesta del DELETE exitoso de un producto o servicio
 export class ProductDeleteResponseDto {
   @ApiProperty({ example: 'El producto se ha eliminado correctamente.' })
   message!: string;

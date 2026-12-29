@@ -5,7 +5,7 @@ export interface AuthenticatedPrincipal {
   email: string;
 }
 
-/** Defines access-token issuance without exposing the JWT library to the use case. */
+//Define la emisión de tokens de acceso sin acoplar el caso de uso a la librería JWT
 export interface AccessTokenIssuer {
   issue(principal: AuthenticatedPrincipal): Promise<string>;
 }

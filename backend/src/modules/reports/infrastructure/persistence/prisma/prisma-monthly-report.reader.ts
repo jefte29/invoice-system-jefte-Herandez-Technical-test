@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { InvoiceStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../../shared/infrastructure/prisma/prisma.service';
 import type {
   MonthlyReportFilter,
@@ -7,36 +7,125 @@ import type {
   MonthlyReportRow,
 } from '../../../application/ports/monthly-report.reader';
 
+// Consulta y agrupa los totales mensuales por cliente para el reporte de facturación
 @Injectable()
 export class PrismaMonthlyReportReader implements MonthlyReportReader {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * La agregación se hace en PostgreSQL. `groupBy` de Prisma no agrupa por mes,
-   * así que se usa SQL parametrizado; los importes salen como texto.
+   * Agrupa facturas por día, cliente y estado en PostgreSQL, y luego consolida
+   * los días por mes usando Prisma.Decimal para conservar la precisión monetaria.
    */
-  read(filter: MonthlyReportFilter): Promise<MonthlyReportRow[]> {
-    const byCustomer = filter.customerId
-      ? Prisma.sql`AND i.customer_id = ${filter.customerId}::uuid`
-      : Prisma.empty;
+  async read(filter: MonthlyReportFilter): Promise<MonthlyReportRow[]> {
+    const groups = await this.prisma.invoice.groupBy({
+      by: ['issueDate', 'customerId', 'status'],
+      where: {
+        status: { in: [InvoiceStatus.EMITIDA, InvoiceStatus.PAGADA] },
+        issueDate: {
+          gte: monthStart(filter.fromMonth),
+          lt: nextMonthStart(filter.toMonth),
+        },
+        ...(filter.customerId ? { customerId: filter.customerId } : {}),
+      },
+      _count: { _all: true },
+      _sum: { total: true },
+    });
 
-    return this.prisma.$queryRaw<MonthlyReportRow[]>`
-      SELECT
-        to_char(i.issue_date, 'YYYY-MM') AS "month",
-        c.id AS "customerId",
-        c.name AS "customerName",
-        COUNT(*)::int AS "invoiceCount",
-        SUM(i.total)::numeric(20, 2)::text AS "invoicedTotal",
-        COALESCE(SUM(i.total) FILTER (WHERE i.status = 'PAGADA'), 0)::numeric(20, 2)::text AS "collectedTotal",
-        COALESCE(SUM(i.total) FILTER (WHERE i.status = 'EMITIDA'), 0)::numeric(20, 2)::text AS "pendingTotal"
-      FROM invoices i
-      JOIN customers c ON c.id = i.customer_id
-      WHERE i.status IN ('EMITIDA', 'PAGADA')
-        AND i.issue_date >= to_date(${filter.fromMonth}, 'YYYY-MM')
-        AND i.issue_date < to_date(${filter.toMonth}, 'YYYY-MM') + interval '1 month'
-        ${byCustomer}
-      GROUP BY 1, c.id, c.name
-      ORDER BY 1 DESC, c.name, c.id
-    `;
+    if (groups.length === 0) {
+      return [];
+    }
+
+    const customerIds = [...new Set(groups.map((group) => group.customerId))];
+    const customers = await this.prisma.customer.findMany({
+      where: { id: { in: customerIds } },
+      select: { id: true, name: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    const customerNames = new Map(
+      customers.map((customer) => [customer.id, customer.name]),
+    );
+    const customerOrder = new Map(
+      customers.map((customer, index) => [customer.id, index]),
+    );
+
+    const totals = new Map<
+      string,
+      {
+        month: string;
+        customerId: string;
+        customerName: string;
+        invoiceCount: number;
+        invoicedTotal: Prisma.Decimal;
+        collectedTotal: Prisma.Decimal;
+        pendingTotal: Prisma.Decimal;
+      }
+    >();
+
+    for (const group of groups) {
+      const month = group.issueDate.toISOString().slice(0, 7);
+      const key = `${month}:${group.customerId}`;
+      let total = totals.get(key);
+
+      if (!total) {
+        const customerName = customerNames.get(group.customerId);
+        if (customerName === undefined) {
+          throw new Error(
+            `No se encontró el cliente ${group.customerId} al construir el reporte mensual.`,
+          );
+        }
+
+        total = {
+          month,
+          customerId: group.customerId,
+          customerName,
+          invoiceCount: 0,
+          invoicedTotal: new Prisma.Decimal(0),
+          collectedTotal: new Prisma.Decimal(0),
+          pendingTotal: new Prisma.Decimal(0),
+        };
+        totals.set(key, total);
+      }
+
+      const amount = group._sum.total ?? new Prisma.Decimal(0);
+      total.invoiceCount += group._count._all;
+      total.invoicedTotal = total.invoicedTotal.plus(amount);
+
+      if (group.status === InvoiceStatus.PAGADA) {
+        total.collectedTotal = total.collectedTotal.plus(amount);
+      } else if (group.status === InvoiceStatus.EMITIDA) {
+        total.pendingTotal = total.pendingTotal.plus(amount);
+      }
+    }
+
+    return [...totals.values()]
+      .sort((left, right) => {
+        const monthOrder = right.month.localeCompare(left.month);
+        if (monthOrder !== 0) {
+          return monthOrder;
+        }
+        return (
+          (customerOrder.get(left.customerId) ?? Number.MAX_SAFE_INTEGER) -
+          (customerOrder.get(right.customerId) ?? Number.MAX_SAFE_INTEGER)
+        );
+      })
+      .map((total) => ({
+        month: total.month,
+        customerId: total.customerId,
+        customerName: total.customerName,
+        invoiceCount: total.invoiceCount,
+        invoicedTotal: total.invoicedTotal.toFixed(2),
+        collectedTotal: total.collectedTotal.toFixed(2),
+        pendingTotal: total.pendingTotal.toFixed(2),
+      }));
   }
+}
+
+function monthStart(month: string): Date {
+  const [year, value] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, value - 1, 1));
+}
+
+function nextMonthStart(month: string): Date {
+  const [year, value] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, value, 1));
 }

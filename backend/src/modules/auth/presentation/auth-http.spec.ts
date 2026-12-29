@@ -22,7 +22,7 @@ import { Public } from './public.decorator';
 
 @Controller('test-private')
 class PrivateTestController {
-  /** Exposes the verified claims only to exercise the global authentication guard. */
+  /** Expone las declaraciones verificadas únicamente para probar el guard global de autenticación. */
   @Get()
   currentUser(@CurrentUser() user: AuthenticatedPrincipal): AuthenticatedPrincipal {
     return user;
@@ -31,7 +31,7 @@ class PrivateTestController {
 
 @Controller('test-public')
 class PublicTestController {
-  /** Confirms explicitly public routes bypass the authentication guard. */
+  /** Confirma que las rutas marcadas como públicas omiten el guard de autenticación. */
   @Public()
   @Get()
   check(): { status: string } {

@@ -13,7 +13,7 @@ import { IS_PUBLIC_ROUTE } from './public.decorator';
 
 type AuthenticatedRequest = Request & { user?: AuthenticatedPrincipal };
 
-/** Protects all routes by default and attaches claims from a valid cookie JWT. */
+/** Protege las rutas por defecto y adjunta las declaraciones de una cookie JWT válida. */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
   constructor(
@@ -22,7 +22,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly authConfig: AuthConfiguration,
   ) {}
 
-  /** Skips explicitly public routes and rejects absent, invalid, or expired tokens. */
+  /** Omite las rutas declaradas públicas y rechaza tokens ausentes, inválidos o vencidos. */
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_ROUTE, [
       context.getHandler(),

@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AuthConfiguration } from './infrastructure/auth-configuration';
 
-/** Shares validated auth settings with the authentication adapters and guards. */
+/** Comparte la configuración validada de autenticación con sus adaptadores y guards. */
 @Module({
   imports: [ConfigModule],
   providers: [AuthConfiguration],

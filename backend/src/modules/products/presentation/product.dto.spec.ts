@@ -1,7 +1,7 @@
 import { validate } from 'class-validator';
 import { CreateProductDto } from './product.dto';
 
-/** Builds a valid product DTO with only the requested financial input changed. */
+/** Construye un DTO de producto válido y modifica únicamente el dato financiero indicado. */
 function makeProductDto(
   financialInput: Pick<CreateProductDto, 'unitPrice' | 'taxRate'>,
 ): CreateProductDto {

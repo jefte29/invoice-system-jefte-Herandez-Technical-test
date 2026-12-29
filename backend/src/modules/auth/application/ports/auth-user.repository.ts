@@ -6,7 +6,7 @@ export interface AuthUserRecord {
   passwordHash: string;
 }
 
-/** Defines the user lookup required by the login use case. */
+//Define la búsqueda de usuario que necesita el caso de uso de inicio de sesión
 export interface AuthUserRepository {
   findByEmail(email: string): Promise<AuthUserRecord | null>;
 }

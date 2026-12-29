@@ -24,7 +24,7 @@ export class AuthController {
     private readonly authConfig: AuthConfiguration,
   ) {}
 
-  /** Validates credentials and stores the short-lived JWT in an HttpOnly cookie. */
+  /** Valida las credenciales y guarda el JWT de corta duración en una cookie HttpOnly. */
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
@@ -47,7 +47,7 @@ export class AuthController {
     };
   }
 
-  /** Clears the browser cookie; an already copied token remains valid until expiry. */
+  /** Elimina la cookie del navegador; un token copiado sigue válido hasta que expire. */
   @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
@@ -61,7 +61,7 @@ export class AuthController {
     return { message: 'La sesión se ha cerrado correctamente.' };
   }
 
-  /** Returns the current principal so clients can revalidate a restored session. */
+  /** Devuelve el usuario actual para que el cliente pueda revalidar una sesión restaurada. */
   @ApiCookieAuth('cookieAuth')
   @Get('me')
   @ApiOperation({ summary: 'Consultar el usuario de la sesión actual' })

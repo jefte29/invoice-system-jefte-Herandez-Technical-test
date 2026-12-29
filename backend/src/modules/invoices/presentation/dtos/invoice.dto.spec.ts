@@ -5,7 +5,7 @@ import {
   InvoiceLineInputDto,
 } from './invoice.dto';
 
-/** Builds a valid invoice DTO with the supplied request fields replaced. */
+// Construye un DTO de factura válido y reemplaza los campos de solicitud indicados
 function makeInvoiceDto(
   overrides: Partial<CreateInvoiceDto> = {},
 ): CreateInvoiceDto {

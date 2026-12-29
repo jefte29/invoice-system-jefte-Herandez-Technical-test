@@ -5,12 +5,12 @@ import type {
   AuthenticatedPrincipal,
 } from '../application/ports/access-token-issuer.port';
 
-/** Signs access tokens using the configured HS256 JWT module. */
+// Firma los tokens de acceso mediante el módulo JWT configurado con HS256
 @Injectable()
 export class JwtAccessTokenIssuerAdapter implements AccessTokenIssuer {
   constructor(private readonly jwt: JwtService) {}
 
-  /** Issues a token containing only the user's stable ID and normalized email. */
+  /** Emite un token que contiene únicamente el ID estable y el correo normalizado del usuario. */
   issue(principal: AuthenticatedPrincipal): Promise<string> {
     return this.jwt.signAsync(principal, {
       algorithm: 'HS256',

@@ -5,12 +5,12 @@ import { AuthConfiguration } from '../infrastructure/auth-configuration';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/** Rejects browser state changes submitted from origins outside WEB_ORIGIN. */
+/** Rechaza cambios de estado del navegador enviados desde orígenes ajenos a WEB_ORIGIN. */
 @Injectable()
 export class RequestOriginGuard implements CanActivate {
   constructor(private readonly authConfig: AuthConfiguration) {}
 
-  /** Allows non-browser clients without Origin and validates browser-provided origins. */
+  /** Permite clientes no web sin Origin y valida el origen enviado por los navegadores. */
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<Request>();
     if (SAFE_METHODS.has(request.method.toUpperCase())) {

@@ -16,7 +16,7 @@ import { InvalidCredentialsError } from '../../domain/auth.errors';
 const DUMMY_PASSWORD_HASH =
   'scrypt$16384$8$1$00000000000000000000000000000000$00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
 
-/** Authenticates a user and issues a short-lived access token. */
+//Autentica al usuario y emite un token de acceso de corta duración
 @Injectable()
 export class AuthenticateUserUseCase {
   constructor(
@@ -28,7 +28,7 @@ export class AuthenticateUserUseCase {
     private readonly tokens: AccessTokenIssuer,
   ) {}
 
-  /** Uses one generic failure for unknown emails and incorrect passwords. */
+  // Usa el mismo error genérico para correos desconocidos y contraseñas incorrectas.
   async execute(email: string, password: string): Promise<{
     token: string;
     user: { id: string; email: string };

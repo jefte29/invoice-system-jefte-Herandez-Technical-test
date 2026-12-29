@@ -29,7 +29,7 @@ export class ScryptPasswordHasher implements PasswordHasher {
     return timingSafeEqual(actualKey, expectedKey);
   }
 
-  /** Derives the fixed-length scrypt key using the application's fixed parameters. */
+  /** Deriva una clave scrypt de longitud fija usando los parámetros establecidos por la aplicación. */
   private derive(password: string, salt: Buffer): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       scryptCallback(password, salt, KEY_LENGTH, SCRYPT_OPTIONS, (error, key) => {

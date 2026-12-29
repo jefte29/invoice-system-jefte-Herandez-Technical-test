@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { CookieOptions } from 'express';
 
-/** Validates authentication settings and exposes safe cookie/token options. */
+// Valida la configuración de autenticación y expone opciones seguras para cookies y tokens
 @Injectable()
 export class AuthConfiguration {
   readonly jwtSecret: string;

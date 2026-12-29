@@ -5,12 +5,12 @@ import type {
   AuthUserRepository,
 } from '../application/ports/auth-user.repository';
 
-/** Reads only the credentials needed by the authentication use case. */
+// Lee únicamente las credenciales que necesita el caso de uso de autenticación.
 @Injectable()
 export class PrismaAuthUserRepository implements AuthUserRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Finds a normalized email without returning persistence-only fields. */
+  // Busca el correo normalizado y omite los campos exclusivos de persistencia
   findByEmail(email: string): Promise<AuthUserRecord | null> {
     return this.prisma.user.findUnique({
       where: { email },
