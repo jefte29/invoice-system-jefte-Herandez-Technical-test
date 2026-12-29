@@ -1,0 +1,8 @@
+node_modules
+dist
+# La URL de la API se fija al compilar la imagen, no con el .env local
+.env
+.env.*
+*.log
+README.md
+.git

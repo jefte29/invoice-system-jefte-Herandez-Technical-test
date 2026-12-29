@@ -2,11 +2,13 @@
   "info": {
     "_postman_id": "4c50939d-34d6-4f5d-84a8-9d278e5f87d1",
     "name": "Invoicer API - pruebas backend y PostgreSQL",
-    "description": "Pruebas funcionales del backend. Antes de ejecutar, inicia PostgreSQL, aplica la migración y el seed manualmente, e importa el environment de Invoicer.",
+    "description": "Pruebas funcionales del backend. Configura authEmail y authPassword con el usuario inicial del seed, inicia PostgreSQL, aplica las migraciones y el seed, e importa el environment de Invoicer. El login guarda la cookie HttpOnly en el cookie jar de Postman para las solicitudes protegidas.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:3001/api" },
+    { "key": "authEmail", "value": "" },
+    { "key": "authPassword", "value": "" },
     { "key": "runId", "value": "" },
     { "key": "issueDate", "value": "" },
     { "key": "dueDate", "value": "" },
@@ -68,6 +70,61 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "00b - Iniciar sesión para las pruebas protegidas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Login establece una cookie HttpOnly (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.message).to.eql(\"Inicio de sesión exitoso.\");",
+                  "  pm.expect(body.user.email).to.eql(pm.variables.get(\"authEmail\"));",
+                  "  const cookie = pm.response.headers.get(\"Set-Cookie\") || \"\";",
+                  "  pm.expect(cookie.toLowerCase()).to.include(\"httponly\");",
+                  "  pm.expect(cookie.toLowerCase()).to.include(\"samesite=lax\");",
+                  "  pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"no-store\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{authEmail}}\",\n  \"password\": \"{{authPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "00c - Validar la sesión iniciada",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"La cookie mantiene una sesión válida (200)\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().email).to.eql(pm.variables.get(\"authEmail\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/me"
           }
         },
         {

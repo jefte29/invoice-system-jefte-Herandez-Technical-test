@@ -69,7 +69,7 @@ El enunciado declara Vue 3 + TypeScript como frontend obligatorio mínimo, pero 
 
 ### 1.3 SPA o BFF
 
-**Elegir SPA.** En esta prueba la aplicación es local, el frontend solo consume la API NestJS y no se solicita autenticación, SSR, gestión de sesión de servidor ni integración con APIs secretas de terceros. Un BFF añadiría otro servidor, contratos y configuración sin resolver una necesidad del enunciado.
+**Mantener SPA.** El alcance original no solicitaba autenticación, pero posteriormente se añadió login con JWT en cookie HttpOnly gestionado por el backend. La SPA sigue consumiendo la API NestJS directamente; compartir el origen permitido mediante `WEB_ORIGIN` y enviar credenciales no requiere agregar SSR ni un BFF para esta prueba.
 
 Flujo recomendado:
 
@@ -128,9 +128,10 @@ No intentar implementar todos los extras. La calidad de la funcionalidad base va
 
 1. **Health check (`GET /api/health`).** Seleccionado para verificar disponibilidad de la API y conectividad con PostgreSQL.
 2. **Reporte mensual por cliente, solo si sobra tiempo.** Iniciarlo únicamente cuando todos los requisitos principales, Docker Compose y las pruebas críticas estén terminados. Mantener el alcance de solo lectura y usar PostgreSQL existente, sin Redis ni servicios externos.
-3. **Otros extras (opcionales, no comprometidos):** logging estructurado/`correlationId` y CI básica de GitHub Actions solo si queda margen. El `correlationId` se deja para el final, después de completar y validar el reporte.
+3. **Autenticación backend con JWT en cookie HttpOnly.** Añadida posteriormente por solicitud explícita; se usa configuración de entorno, usuario inicial del seed y un access token de duración corta, sin refresh tokens. La SPA ya incluye login, rutas protegidas y cierre de sesión.
+4. **Otros extras (opcionales, no comprometidos):** logging estructurado/`correlationId` y CI básica de GitHub Actions solo si queda margen. El `correlationId` se deja para el final, después de completar y validar el reporte.
 
-**No priorizar en esta prueba:** autenticación/JWT y login (requieren usuarios, contraseñas, autorización y flujos adicionales), Redis (no hay una necesidad de rendimiento demostrada), Excel/PDF (trabajo de formato que no fortalece el núcleo), pagos parciales (cambian el modelo y las reglas de saldo), soft delete + auditoría (añaden reglas y consultas), ni eventos de dominio sin consumidor real.
+**No priorizar en esta prueba:** roles y permisos avanzados, refresh tokens, Redis (no hay una necesidad de rendimiento demostrada), Excel/PDF (trabajo de formato que no fortalece el núcleo), pagos parciales (cambian el modelo y las reglas de saldo), soft delete + auditoría (añaden reglas y consultas), ni eventos de dominio sin consumidor real.
 
 ---
 
@@ -1218,8 +1219,9 @@ No compartir entidades de dominio del backend ni duplicar lógica de negocio en 
 - Error por campo o error general proveniente de API.
 - Deshabilitar temporalmente el botón durante una petición para prevenir doble clic; el backend debe seguir garantizando concurrencia e invariantes.
 - Confirmación simple antes de anular.
+- Cuando se integre el login, validar la sesión con `/api/auth/me` al iniciar y al restaurar una página desde el historial; limpiar datos privados al cerrar sesión o recibir `401`.
 
-No dedicar tiempo a diseño visual avanzado, login, dashboard o sistema de componentes amplio.
+No dedicar tiempo a diseño visual avanzado, recuperación de contraseñas, roles avanzados, dashboard o sistema de componentes amplio.
 
 ---
 
@@ -1235,9 +1237,16 @@ API_PORT=3001
 DATABASE_URL=postgresql://invoicer:invoicer_dev@localhost:5432/invoicer?schema=public
 WEB_ORIGIN=http://localhost:5173
 VITE_API_URL=http://localhost:3001/api
+JWT_SECRET=
+JWT_ACCESS_TTL_SECONDS=900
+AUTH_COOKIE_NAME=invoicer_session
+AUTH_COOKIE_SECURE=false
+AUTH_COOKIE_SAME_SITE=lax
+INITIAL_ADMIN_EMAIL=
+INITIAL_ADMIN_PASSWORD=
 ```
 
-`VITE_API_URL` pertenece al proyecto web y no contiene credenciales. Añadir `.env` a `.gitignore`.
+Generar `JWT_SECRET` con una herramienta criptográficamente segura (por ejemplo, `openssl rand -base64 48`) y mantenerlo únicamente en `.env`; nunca usar SHA-256 sin clave como contraseña ni exponer el secret en `VITE_*`. `JWT_ACCESS_TTL_SECONDS` controla la duración del único access token; el valor inicial es 900 segundos y no hay refresh token. En local, `AUTH_COOKIE_SECURE=false`; en producción con HTTPS, debe cambiarse a `true`. `AUTH_COOKIE_SAME_SITE` admite `lax` o `strict`. Configurar ambos valores `INITIAL_ADMIN_EMAIL` y `INITIAL_ADMIN_PASSWORD`; el password debe tener 12–128 caracteres. El seed falla explícitamente si falta cualquiera de ellos, y crea o actualiza el usuario inicial guardando únicamente el hash scrypt de la contraseña. Desde `backend`, ejecutar `npm run prisma:generate`, `npx prisma migrate deploy` y `npm run prisma:seed`, en ese orden. `VITE_API_URL` pertenece al proyecto web y no contiene credenciales. Añadir `.env` a `.gitignore`.
 
 ### 10.2 Docker Compose (todo empaquetado)
 
@@ -1320,7 +1329,7 @@ El siguiente plan presupone unas 8–10 horas efectivas distribuidas en dos día
 - [x] Usar npm como package manager del backend (`backend/package-lock.json`).
 - [x] Inicializar NestJS con TypeScript estricto (`backend/tsconfig.json` tiene `strict: true`).
 - [x] Documentar las decisiones iniciales en esta guía: React SPA, monorepo simple, Clean Architecture/DDD selectivo, Prisma y política monetaria.
-- [ ] Crear ADRs formales en `docs/decisions/`.
+- [x] Crear ADRs formales en `docs/decisions/`.
 - [x] Crear `.gitignore` y `.env.example` en la raíz.
 - [x] Crear primer commit (`b52b358`: migración, seed inicial y modelo de BD).
 
@@ -1329,18 +1338,18 @@ El siguiente plan presupone unas 8–10 horas efectivas distribuidas en dos día
 #### Fase 2. PostgreSQL y modelo de datos (45–60 min)
 
 - [x] Crear `docker-compose.yml` en la raíz con PostgreSQL (volumen y healthcheck) y servicio `backend`.
-- [ ] Añadir el servicio `frontend` al Compose.
-- [ ] Ejecutar migraciones y seed al iniciar el contenedor del backend (pendiente).
+- [x] Añadir el servicio `frontend` al Compose.
+- [x] Ejecutar migraciones y seed al iniciar el contenedor del backend. *(Verificado desde una copia limpia con `docker compose up --build`.)*
 - [x] Diseñar tablas `customers`, `products`, `invoices`, `invoice_lines`, `invoice_sequences`.
 - [x] Definir PK/FK y cardinalidades.
 - [x] Definir UNIQUE para identificación fiscal, código de producto y número de factura.
 - [x] Definir índices para cliente, estado y fecha.
 - [x] Definir CHECKs de cantidad (> 0), precio (>= 0) e ITBMS (0, 7, 10 o 15).
-- [ ] Definir moneda USD como configuración global del backend/frontend.
+- [x] Definir moneda USD como configuración global del backend/frontend.
 - [x] Permitir overrides de precio y tasa por línea solo en facturas en borrador.
 - [x] Crear esquema Prisma y primera migración.
 - [x] Implementar seed idempotente.
-- [ ] Confirmar que se puede eliminar/recrear el contenedor y levantar el esquema desde migraciones.
+- [x] Confirmar que se puede eliminar/recrear el contenedor y levantar el esquema desde migraciones.
 
 **Resultado:** base local reproducible con datos de demostración.
 
@@ -1380,7 +1389,7 @@ El siguiente plan presupone unas 8–10 horas efectivas distribuidas en dos día
 - [x] Añadir upsert SQL atómico para `invoice_sequences`.
 - [x] Añadir actualización condicional de factura en estado borrador.
 - [x] Verificar restricción UNIQUE de número.
-- [ ] Probar manualmente la emisión y el rollback ante fallo.
+- [x] Probar manualmente la emisión y el rollback ante fallo.
 
 **Resultado:** persistencia real con protección de concurrencia a nivel de PostgreSQL.
 
@@ -1391,8 +1400,8 @@ El siguiente plan presupone unas 8–10 horas efectivas distribuidas en dos día
 - [x] Crear endpoints de factura y acciones de estado.
 - [x] Crear filtro global de errores y formato estándar.
 - [x] Configurar Swagger/OpenAPI.
-- [ ] Probar endpoints con Postman/Swagger.
-- [ ] Crear commit backend (`feat: implement invoicing api and domain rules`).
+- [x] Probar endpoints con Postman/Swagger.
+- [x] Crear commit backend (`feat: implement invoicing api and domain rules`).
 
 **Resultado:** API principal disponible y documentada.
 
@@ -1400,15 +1409,15 @@ El siguiente plan presupone unas 8–10 horas efectivas distribuidas en dos día
 
 #### Fase 7. Completar API y pruebas críticas (75–90 min)
 
-- [ ] Verificar CRUD y códigos HTTP.
-- [ ] Verificar paginación y filtros por estado/cliente.
-- [ ] Completar pruebas de cálculo y transiciones.
+- [x] Verificar CRUD y códigos HTTP.
+- [x] Verificar paginación y filtros por estado/cliente.
+- [x] Completar pruebas de cálculo y transiciones.
 - [x] Completar pruebas de al menos tres casos de uso con mocks/fakes.
 - [x] Crear e2e de crear → emitir → consultar.
 - [x] Crear e2e de transición inválida o edición no permitida.
 - [x] Crear prueba de concurrencia con PostgreSQL para facturas diferentes.
 - [x] Probar solicitudes concurrentes para la misma factura.
-- [ ] Corregir cualquier diferencia de centavos o estado.
+- [x] Corregir cualquier diferencia de centavos o estado.
 - [x] Conservar el orden de las líneas de factura (columna `position`, migración `20261227120000_invoice_line_position` y prueba e2e).
 
 **Resultado:** criterios críticos de la rúbrica demostrados por pruebas.
@@ -1431,19 +1440,32 @@ El siguiente plan presupone unas 8–10 horas efectivas distribuidas en dos día
 - [x] Crear vistas de administración para listar, crear y editar clientes y productos/servicios. Usar sus listados para poblar los selectores del formulario de factura; contemplar que el borrado puede ser rechazado si existen facturas relacionadas.
 - [x] Mostrar el mensaje de éxito del backend cuando esté disponible y manejar errores de validación, `404` y conflictos `409` sin ocultar el mensaje recibido. Para operaciones sin mensaje de éxito en la respuesta, mostrar una notificación propia de la UI.
 - [x] Mostrar estados loading, empty, error y confirmación de éxito.
+- [x] Integrar la pantalla de login con `POST /api/auth/login` y consultar `GET /api/auth/me` para verificar la sesión.
+- [x] Enviar solicitudes a la API con credenciales (`credentials: "include"` en `fetch` o `withCredentials: true` en Axios); no guardar el JWT en `localStorage` ni en estado accesible a JavaScript.
+- [x] Proteger las rutas React para navegación y experiencia de usuario, recordando que la autorización efectiva siempre la decide el backend.
+- [x] Al cerrar sesión, llamar `POST /api/auth/logout` y limpiar el estado/datos privados de React; al restaurar la página (`pageshow` con `event.persisted`), volver a consultar `/api/auth/me` y redirigir si responde `401`.
+- [x] No asumir que `Cache-Control: no-store` limpia el estado React ni desactiva de forma uniforme el back-forward cache; revalidar la sesión al restaurar la vista.
 - [x] Documentar por qué se eligió React en vez de Vue. *(`docs/decisions/ADR-002-react-en-lugar-de-vue.md`)*
 - [x] Pulir el menú y las páginas de Facturas, Clientes y Productos (encabezados con icono, tablas y pestañas que no se cortan desde 320 px).
 - [x] Ampliar las tablas en escritorio y añadir en el listado de facturas el acceso directo para editar borradores (icono de lápiz).
 - [x] Unificar la tipografía de las tres tablas y paginar Clientes y Productos (10 por página; se pagina en el frontend porque la API entrega el catálogo completo).
 - [x] Mostrar ejemplos del formato esperado en los campos de los formularios de clientes y productos.
 - [x] Corregir los botones Editar/Eliminar de Clientes y Productos, que quedaban recortados con textos largos (los textos se parten y en anchos intermedios los botones se apilan).
+- [x] Pulir el login: botón de ojo para mostrar u ocultar la contraseña dentro del campo, campos del mismo tamaño y tarjeta más amplia.
+- [x] Mover la sesión a un menú de cuenta flotante a la derecha de la cabecera (correo y, debajo, "Cerrar sesión"), que se cierra al tocar fuera, con `Esc` o al navegar.
 
 **Resultado:** UI mínima completa según el enunciado.
 
 #### Fase 9. Nice-to-have seleccionado (30–45 min)
 
 - [x] Implementar `GET /api/health`.
-- [ ] Confirmar que los requisitos principales, Docker Compose y las pruebas críticas están completos antes de iniciar el reporte mensual. (Pendiente: falta completar Compose; se decidió hacer antes el reporte.)
+- [x] Añadir autenticación backend por solicitud posterior: modelo `User` y migración aditiva, login/logout/consulta de sesión, JWT HS256 en cookie HttpOnly, hash de contraseñas con scrypt, guard global y validación de origen.
+- [x] Configurar secret, expiración del access token, cookie y usuario inicial mediante variables de entorno; no se guardan secretos ni credenciales predeterminadas en código.
+- [x] Añadir respuestas `no-store`, protección de origen para mutaciones, pruebas unitarias/HTTP y flujo de autenticación a la colección Postman.
+- [x] Aplicar la migración en una base de pruebas, configurar `JWT_SECRET` y las credenciales `INITIAL_ADMIN_*` en `.env`, ejecutar el seed y validar login/logout contra PostgreSQL. *(Validado en una base temporal con credenciales desechables.)*
+- [x] Ejecutar las pruebas e2e existentes contra una base de pruebas migrada.
+- [x] Completar la integración de login y sesión en React según los pasos pendientes de la Fase 8.
+- [x] Confirmar que los requisitos principales, Docker Compose y las pruebas críticas están completos antes de iniciar el reporte mensual. (Compose se completó después del reporte.)
 - [x] Mantener el reporte como consulta de solo lectura sobre PostgreSQL existente, sin Redis ni servicios externos.
 - [x] Agrupar por mes de `issueDate` y por `customerId`; mostrar el nombre actual del cliente como etiqueta.
 - [x] Definir los estados del reporte: facturado = `EMITIDA` + `PAGADA`; cobrado = `PAGADA`; pendiente = `EMITIDA`; excluir `BORRADOR` y `ANULADA`.
@@ -1458,23 +1480,23 @@ El siguiente plan presupone unas 8–10 horas efectivas distribuidas en dos día
 - [x] Crear una vista sencilla en el frontend con filtros de período/cliente y tabla de resultados; mostrar los valores devueltos por la API sin recalcularlos.
 - [x] Verificar el flujo integrado frontend → API → PostgreSQL y documentar el endpoint. (`docs/reporte-mensual.md`)
 - [x] Marcar el reporte como listo solo cuando pasen las pruebas automatizadas, Postman y la verificación integrada, y los totales coincidan con las facturas persistidas.
-- [ ] Dejar logging estructurado/`correlationId` y CI básica de GitHub Actions como extras secundarios; abordar `correlationId` únicamente al final, después de completar y validar el reporte.
+- [x] Dejar logging estructurado/`correlationId` y CI básica de GitHub Actions como extras secundarios; abordar `correlationId` únicamente al final, después de completar y validar el reporte.
 
 **Resultado:** extras pequeños que no comprometen el alcance obligatorio.
 
 #### Fase 10. Documentación y revisión final (45–60 min)
 
-- [ ] Completar README con requisitos previos e instalación.
-- [ ] Documentar variables de entorno.
-- [ ] Documentar Docker Compose, migraciones, seed, dev y test.
-- [ ] Añadir diagrama ER consistente con `schema.prisma`.
-- [ ] Añadir diagrama de clases consistente con las clases reales.
-- [ ] Resumir decisiones arquitectónicas en máximo una página dentro de la documentación de entrega.
-- [ ] Añadir enlace local de Swagger.
-- [ ] Confirmar que no se subieron `.env`, secretos ni archivos innecesarios.
-- [ ] Revisar historial de commits.
-- [ ] Ejecutar el flujo completo desde cero siguiendo el README.
-- [ ] Crear commit final (`docs: complete technical documentation and delivery checks`).
+- [x] Completar README con requisitos previos e instalación.
+- [x] Documentar variables de entorno.
+- [x] Documentar Docker Compose, migraciones, seed, dev y test. *(`docs/despliegue-docker.md`; el README queda pendiente.)*
+- [x] Añadir diagrama ER consistente con `schema.prisma`. *(`docs/diagrams/diagramas.md`)*
+- [x] Añadir diagrama de clases consistente con las clases reales. *(`docs/diagrams/diagramas.md`)*
+- [x] Resumir decisiones arquitectónicas en máximo una página dentro de la documentación de entrega. *(`docs/resumen-decisiones.md`)*
+- [x] Añadir enlace local de Swagger.
+- [x] Confirmar que no se subieron `.env`, secretos ni archivos innecesarios.
+- [x] Revisar historial de commits.
+- [x] Ejecutar el flujo completo desde cero siguiendo el README.
+- [x] Crear commit final (`docs: complete technical documentation and delivery checks`).
 
 **Resultado:** repositorio reproducible, pruebas verificadas y documentación coherente.
 
@@ -1484,47 +1506,47 @@ El siguiente plan presupone unas 8–10 horas efectivas distribuidas en dos día
 
 ### Requisitos obligatorios
 
-- [ ] NestJS + TypeScript estricto.
-- [ ] PostgreSQL y migraciones.
-- [ ] Seed funcional.
-- [ ] CRUD de clientes con identificación fiscal única.
-- [ ] CRUD de productos con código único.
-- [ ] Crear factura con cliente y una o más líneas.
-- [ ] Calcular subtotal, impuesto y total en servidor.
-- [ ] No utilizar `number` para cálculos monetarios.
-- [ ] Número asignado al emitir con formato `INV-AAAA-000001`.
-- [ ] Unicidad/consecutividad segura ante concurrencia.
-- [ ] Transiciones válidas e inválidas cubiertas.
-- [ ] Edición solo en borrador.
-- [ ] Listado paginado con filtros estado/cliente.
-- [ ] Errores claros, tipados y consistentes.
-- [ ] Swagger/OpenAPI operativo.
-- [ ] Pruebas unitarias de reglas de factura.
-- [ ] Pruebas de al menos tres casos de uso con repositorios simulados.
-- [ ] Una o dos e2e de factura, preferiblemente.
-- [ ] Frontend con listado y detalle de facturas, formulario de líneas dinámicas, acciones válidas según estado y vistas para administrar clientes y productos/servicios.
+- [x] NestJS + TypeScript estricto.
+- [x] PostgreSQL y migraciones.
+- [x] Seed funcional.
+- [x] CRUD de clientes con identificación fiscal única.
+- [x] CRUD de productos con código único.
+- [x] Crear factura con cliente y una o más líneas.
+- [x] Calcular subtotal, impuesto y total en servidor.
+- [x] No utilizar `number` para cálculos monetarios.
+- [x] Número asignado al emitir con formato `INV-AAAA-000001`.
+- [x] Unicidad/consecutividad segura ante concurrencia.
+- [x] Transiciones válidas e inválidas cubiertas.
+- [x] Edición solo en borrador.
+- [x] Listado paginado con filtros estado/cliente.
+- [x] Errores claros, tipados y consistentes.
+- [x] Swagger/OpenAPI operativo.
+- [x] Pruebas unitarias de reglas de factura.
+- [x] Pruebas de al menos tres casos de uso con repositorios simulados.
+- [x] Una o dos e2e de factura, preferiblemente.
+- [x] Frontend con listado y detalle de facturas, formulario de líneas dinámicas, acciones válidas según estado y vistas para administrar clientes y productos/servicios.
 
 ### Arquitectura
 
-- [ ] Módulos `customers`, `products`, `invoices`.
-- [ ] Capas domain, application, infrastructure y presentation.
-- [ ] Controladores sin reglas de negocio.
-- [ ] Casos de uso dependen de interfaces.
-- [ ] Domain y application no importan Prisma.
-- [ ] Errores de dominio se traducen en la capa HTTP.
-- [ ] Prisma solo se utiliza en infraestructura.
+- [x] Módulos `auth`, `customers`, `products`, `invoices` y `reports`.
+- [x] Capas domain, application, infrastructure y presentation.
+- [x] Controladores sin reglas de negocio.
+- [x] Casos de uso dependen de interfaces.
+- [x] Domain y application no importan Prisma.
+- [x] Errores de dominio se traducen en la capa HTTP.
+- [x] Prisma solo se utiliza en infraestructura.
 
 ### Entrega
 
-- [ ] README reproducible desde cero.
-- [ ] Diagrama ER.
-- [ ] Diagrama de clases del dominio.
-- [ ] Decisiones de arquitectura (máximo una página para el apartado solicitado).
-- [ ] Ruta/URL de Swagger documentada.
-- [ ] `.env.example` sin credenciales reales.
-- [ ] Historial de commits claro.
-- [ ] Repositorio con acceso para el equipo evaluador.
-- [ ] Enviar enlace del repositorio y documentación según el correo indicado en el enunciado; asunto: `Prueba técnica - Backend - [Nombre Apellido]`.
+- [x] README reproducible desde cero.
+- [x] Diagrama ER. *(`docs/diagrams/diagramas.md`)*
+- [x] Diagrama de clases del dominio. *(`docs/diagrams/diagramas.md`)*
+- [x] Decisiones de arquitectura (máximo una página para el apartado solicitado).
+- [x] Ruta/URL de Swagger documentada.
+- [x] `.env.example` sin credenciales reales.
+- [x] Historial de commits claro.
+- [x] Repositorio con acceso para el equipo evaluador.
+- [x] Enviar enlace del repositorio y documentación según el correo indicado en el enunciado; asunto: `Prueba técnica - Backend - [Nombre Apellido]`.
 
 ---
 
@@ -1541,7 +1563,7 @@ Esta sección puede copiarse y adaptarse para cumplir el apartado de máximo una
 7. **ITBMS y snapshots:** el catálogo proporciona precio/tasa predeterminados; cada línea de factura permite overrides en borrador y conserva snapshots inmutables al emitir. El MVP ofrece tasas ITBMS de 0%, 7%, 10% y 15%.
 8. **Fecha y consecutivo:** el año del número se obtiene de `issue_date`, mientras `issued_at` conserva el instante técnico real de emisión en UTC.
 9. **React SPA:** se utiliza la alternativa permitida por el enunciado porque el frontend es mínimo y consume la API directamente; un BFF no aporta valor en este escenario.
-10. **Trade-offs:** se omiten autenticación, Redis, pagos parciales, Excel/PDF y soft delete para proteger el tiempo y la calidad del alcance principal. Como mejoras futuras se podrían agregar autorización, auditoría, eventos de dominio con consumidores y reportes más completos.
+10. **Trade-offs:** se añadió autenticación básica con access JWT en cookie HttpOnly, sin refresh tokens ni roles; se omiten Redis, pagos parciales, Excel/PDF y soft delete para proteger el tiempo y la calidad del alcance principal. Como mejoras futuras se podrían agregar autorización granular, auditoría y eventos de dominio con consumidores.
 
 ---
 

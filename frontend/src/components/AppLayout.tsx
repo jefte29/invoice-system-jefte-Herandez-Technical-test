@@ -1,7 +1,12 @@
 import { Link, NavLink, Outlet } from 'react-router'
+import { useSession } from '../features/auth/session'
 import { Icon } from './Icon'
+import { UserMenu } from './UserMenu'
 
 export function AppLayout() {
+  const { state } = useSession()
+  const email = state.status === 'authenticated' ? state.user.email : undefined
+
   return (
     <>
       <a className="skip-link" href="#contenido">
@@ -33,6 +38,7 @@ export function AppLayout() {
               Reportes
             </NavLink>
           </nav>
+          {email && <UserMenu email={email} />}
         </div>
       </header>
       <main id="contenido" className="container">

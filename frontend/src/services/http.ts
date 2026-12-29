@@ -14,6 +14,15 @@ export class ApiError extends Error {
   }
 }
 
+type Listener = () => void
+const expiredListeners = new Set<Listener>()
+
+/** Avisa cuando el backend rechaza una petición por falta de sesión. Devuelve la baja. */
+export function onSessionExpired(listener: Listener): () => void {
+  expiredListeners.add(listener)
+  return () => expiredListeners.delete(listener)
+}
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   body?: unknown
@@ -28,6 +37,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     response = await fetch(`${API_URL}${path}`, {
       method,
       signal,
+      // La sesión va en una cookie HttpOnly que el navegador adjunta solo si se pide
+      credentials: 'include',
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
@@ -41,6 +52,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   if (!response.ok) {
     const errorBody = data as Partial<ApiErrorBody> | null
+    // No el 401 de un login fallido, que es INVALID_CREDENTIALS
+    if (errorBody?.code === 'AUTHENTICATION_REQUIRED') {
+      expiredListeners.forEach((listener) => listener())
+    }
     throw new ApiError(
       response.status,
       errorBody?.message ?? 'Ha ocurrido un error al procesar la solicitud.',

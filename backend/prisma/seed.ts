@@ -1,7 +1,14 @@
-import 'dotenv/config';
+import { config } from 'dotenv';
 import { PrismaClient, InvoiceStatus } from '@prisma/client';
+import { isEmail } from 'class-validator';
+import { resolve } from 'node:path';
+import { ScryptPasswordHasher } from '../src/modules/auth/infrastructure/password/scrypt-password-hasher';
+
+config({ path: resolve(__dirname, '../../.env') });
+config();
 
 const prisma = new PrismaClient();
+const passwordHasher = new ScryptPasswordHasher();
 
 const SEED_CUSTOMERS = [
   {
@@ -68,6 +75,36 @@ const SEED_PRODUCTS = [
 const SEED_DRAFT_INVOICE_ID = '33333333-3333-4333-8333-333333333301';
 
 async function main(): Promise<void> {
+  const initialAdminEmail = process.env.INITIAL_ADMIN_EMAIL?.trim().toLowerCase();
+  const initialAdminPassword = process.env.INITIAL_ADMIN_PASSWORD;
+  if (!initialAdminEmail || !initialAdminPassword) {
+    throw new Error(
+      'Configura INITIAL_ADMIN_EMAIL e INITIAL_ADMIN_PASSWORD en .env antes de ejecutar el seed.',
+    );
+  }
+  if (!isEmail(initialAdminEmail)) {
+    throw new Error('INITIAL_ADMIN_EMAIL debe contener un correo válido.');
+  }
+  if (initialAdminPassword.length < 12 || initialAdminPassword.length > 128) {
+    throw new Error('INITIAL_ADMIN_PASSWORD debe tener entre 12 y 128 caracteres.');
+  }
+
+  const passwordHash = await passwordHasher.hash(initialAdminPassword);
+  await prisma.user.upsert({
+    where: { email: initialAdminEmail },
+    update: { passwordHash },
+    create: { email: initialAdminEmail, passwordHash },
+  });
+  console.log(`Usuario inicial configurado: ${initialAdminEmail}`);
+
+  // Los datos de ejemplo son solo para una base vacía: el contenedor ejecuta el seed en cada
+  // arranque y no debe deshacer cambios ni recrear registros borrados
+  const catalogSize = (await prisma.customer.count()) + (await prisma.product.count());
+  if (catalogSize > 0) {
+    console.log('La base ya tiene datos: no se cargan los datos de ejemplo.');
+    return;
+  }
+
   for (const customer of SEED_CUSTOMERS) {
     await prisma.customer.upsert({
       where: { taxId: customer.taxId },
@@ -153,7 +190,7 @@ async function main(): Promise<void> {
     });
   }
 
-  console.log('Seed completado correctamente (clientes, productos y factura borrador de ejemplo).');
+  console.log('Seed completado correctamente (usuario, clientes, productos y factura borrador de ejemplo).');
 }
 
 main()

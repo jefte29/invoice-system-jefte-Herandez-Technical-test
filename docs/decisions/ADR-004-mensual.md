@@ -1,6 +1,6 @@
 # Reporte mensual por cliente
-
-Consulta de solo lectura sobre PostgreSQL. La vista está en `/reportes`.
+Se añade Reporte mensual como un 'Nice-to-have' sin manejo de roles RBAC (Role-Based Access Control o Control de Acceso Basado en Roles).
+Consulta de solo lectura sobre PostgreSQL. La vista está en `/reportes`. Como el resto de rutas de negocio, requiere [sesión iniciada](decisions/ADR-003-cookie-jwt-authentication.md).
 
 ## Endpoint
 
@@ -44,4 +44,4 @@ Los filtros inválidos devuelven `400`.
 ## Cómo probarlo
 
 - `npm test` y `npm run test:e2e` (rango de meses y filtros) y `npm run test:integration` (agregación en PostgreSQL) desde `backend/`.
-- Carpeta «Reporte mensual» de `backend/test/postman/Invoicer-Backend.postman_collection.json`.
+- Carpeta «Reporte mensual» de `backend/test/postman/Invoicer-Backend.postman_collection.json`; antes hay que ejecutar la petición «00b - Iniciar sesión».

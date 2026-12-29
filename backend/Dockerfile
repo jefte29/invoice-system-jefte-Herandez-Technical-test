@@ -17,4 +17,8 @@ ENV NODE_ENV=production
 
 EXPOSE 3001
 
-CMD ["npm", "run", "start:prod"]
+# El proceso no necesita privilegios
+USER node
+
+# Las migraciones y el seed son repetibles: se aplican en cada arranque antes de servir
+CMD ["sh", "-c", "npx prisma migrate deploy && npm run prisma:seed && exec node dist/main"]

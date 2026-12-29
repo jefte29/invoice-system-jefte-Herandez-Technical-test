@@ -10,7 +10,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   CreateProductUseCase,
   DeleteProductUseCase,
@@ -26,6 +26,7 @@ import {
 } from './product.dto';
 
 @ApiTags('Products')
+@ApiCookieAuth('cookieAuth')
 @Controller('products')
 export class ProductsController {
   constructor(

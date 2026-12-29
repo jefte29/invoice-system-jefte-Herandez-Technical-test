@@ -5,7 +5,7 @@
 
 ## Contexto
 
-La API debe traducir errores de negocio, validación, persistencia y fallos inesperados a respuestas HTTP seguras y predecibles para el frontend. El backend ya cuenta con errores de dominio tipados y un filtro HTTP global, por lo que la decisión consiste en definir un contrato común sin duplicar la traducción en ccada controlador ni exponer detalles internos de persistencia.
+La API debe traducir errores de negocio, validación, persistencia y fallos inesperados a respuestas HTTP seguras y predecibles para el frontend. El backend ya cuenta con errores de dominio tipados y un filtro HTTP global, por lo que la decisión consiste en definir un contrato común sin duplicar la traducción en cada controlador ni exponer detalles internos de persistencia.
 
 ## Decisión
 
@@ -33,6 +33,8 @@ Los fallos inesperados se registran en el servidor para diagnóstico, pero no se
   "message": "Ocurrió un problema al procesar tu solicitud. Inténtalo nuevamente."
 }
 ```
+
+La autenticación, añadida después ([ADR-003](./ADR-003-cookie-jwt-authentication.md)), usa el mismo formato: unas credenciales incorrectas responden `401` con `INVALID_CREDENTIALS` y `Correo o contraseña incorrectos.`, sin revelar cuál de los dos falló; una ruta protegida sin sesión válida responde `401` con `AUTHENTICATION_REQUIRED`; y una modificación desde un origen no permitido responde `403` con `INVALID_REQUEST_ORIGIN`. El frontend usa el código para distinguir una sesión vencida de un intento de login fallido.
 
 Para PATCH de cliente se conserva el recurso actualizado y se añade `message`: si se modifica un campo, se identifica ese campo; si se modifican varios, se enumeran; y si no se envían campos modificables, se informa que no se modificó ningún campo.
 

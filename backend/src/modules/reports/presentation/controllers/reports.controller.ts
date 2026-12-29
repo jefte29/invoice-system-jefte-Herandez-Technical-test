@@ -1,9 +1,10 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { GetMonthlyReportUseCase } from '../../application/use-cases/get-monthly-report.use-case';
 import { MonthlyReportQueryDto, MonthlyReportRowDto } from '../dtos/monthly-report.dto';
 
 @ApiTags('Reports')
+@ApiCookieAuth('cookieAuth')
 @Controller('reports')
 export class ReportsController {
   constructor(private readonly getMonthlyReport: GetMonthlyReportUseCase) {}

@@ -2,6 +2,7 @@ import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { Public } from '../../../modules/auth/presentation/public.decorator';
 
 @ApiTags('Health')
 @Controller('health')
@@ -9,6 +10,7 @@ export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Comprueba la conexión con PostgreSQL y refleja el resultado en el estado HTTP. */
+  @Public()
   @Get()
   @ApiOperation({ summary: 'Verifica el estado de la API y conectividad con PostgreSQL' })
   @ApiResponse({ status: 200, description: 'Servicio saludable' })

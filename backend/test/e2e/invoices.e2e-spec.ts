@@ -1,8 +1,15 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { AppModule } from '../../src/app.module';
+import { PrismaService } from '../../src/shared/infrastructure/prisma/prisma.service';
 import { DomainExceptionFilter } from '../../src/shared/presentation/filters/domain-exception.filter';
+import type { NextFunction, Request, Response } from 'express';
+import {
+  configureE2eAuthEnvironment,
+  createAuthenticatedTestClient,
+} from './auth-test-client';
 
 interface CustomerBody {
   id: string;
@@ -22,14 +29,22 @@ interface InvoiceBody {
 
 describe('Invoices API (e2e)', () => {
   let app: INestApplication;
+  let agent: ReturnType<typeof request.agent>;
+  let cleanupTestUser: (() => Promise<void>) | undefined;
 
   beforeAll(async () => {
+    configureE2eAuthEnvironment();
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
 
     app = moduleFixture.createNestApplication();
     app.setGlobalPrefix('api');
+    app.use(cookieParser());
+    app.use((_request: Request, response: Response, next: NextFunction) => {
+      response.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      next();
+    });
     app.useGlobalPipes(
       new ValidationPipe({
         whitelist: true,
@@ -39,9 +54,16 @@ describe('Invoices API (e2e)', () => {
     );
     app.useGlobalFilters(new DomainExceptionFilter());
     await app.init();
+    const authenticatedClient = await createAuthenticatedTestClient(
+      app,
+      app.get(PrismaService),
+    );
+    agent = authenticatedClient.agent;
+    cleanupTestUser = authenticatedClient.cleanup;
   });
 
   afterAll(async () => {
+    await cleanupTestUser?.();
     await app.close();
   });
 
@@ -51,9 +73,26 @@ describe('Invoices API (e2e)', () => {
     expect(res.body.database).toBe('up');
   });
 
+  it('rechaza acceso sin cookie y permite consultar la sesión autenticada', async () => {
+    const unauthenticated = await request(app.getHttpServer())
+      .get('/api/customers')
+      .expect(401);
+    expect(unauthenticated.headers['cache-control']).toContain('no-store');
+    const session = await agent.get('/api/auth/me').expect(200);
+    expect(session.body.email).toMatch(/^e2e-/);
+  });
+
+  it('rechaza mutaciones desde un origen no permitido', async () => {
+    await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set('Origin', 'https://attacker.example')
+      .send({ email: 'unknown@example.test', password: 'not-a-real-password' })
+      .expect(403);
+  });
+
   it('flujo completo: crear borrador -> emitir -> consultar -> rechazar edición', async () => {
     const suffix = Date.now().toString();
-    const customerRes = await request(app.getHttpServer())
+    const customerRes = await agent
       .post('/api/customers')
       .send({
         name: `Cliente E2E ${suffix}`,
@@ -65,7 +104,7 @@ describe('Invoices API (e2e)', () => {
       .expect(201);
     const customer = customerRes.body as CustomerBody;
 
-    const productRes = await request(app.getHttpServer())
+    const productRes = await agent
       .post('/api/products')
       .send({
         code: `E2E-PRD-${suffix}`,
@@ -78,7 +117,7 @@ describe('Invoices API (e2e)', () => {
     const product = productRes.body as ProductBody;
 
     // 1. Crear borrador
-    const draftRes = await request(app.getHttpServer())
+    const draftRes = await agent
       .post('/api/invoices')
       .send({
         customerId: customer.id,
@@ -99,7 +138,7 @@ describe('Invoices API (e2e)', () => {
     expect(draft.total).toBe('227.38');
 
     // 2. Emitir
-    const issuedRes = await request(app.getHttpServer())
+    const issuedRes = await agent
       .post(`/api/invoices/${draft.id}/issue`)
       .expect(200);
     const issued = issuedRes.body as InvoiceBody;
@@ -109,13 +148,13 @@ describe('Invoices API (e2e)', () => {
     expect(issuedRes.body.message).toBe('La factura se ha emitido correctamente.');
 
     // 3. Consultar
-    const getRes = await request(app.getHttpServer())
+    const getRes = await agent
       .get(`/api/invoices/${draft.id}`)
       .expect(200);
     expect((getRes.body as InvoiceBody).number).toBe(issued.number);
 
     // 4. Intentar editar factura emitida -> 409 INVOICE_NOT_EDITABLE
-    const editRes = await request(app.getHttpServer())
+    const editRes = await agent
       .patch(`/api/invoices/${draft.id}`)
       .send({ dueDate: '2027-02-01' })
       .expect(409);
@@ -125,7 +164,7 @@ describe('Invoices API (e2e)', () => {
     );
 
     // 5. Pagar y luego intentar anular -> 409 INVALID_INVOICE_TRANSITION
-    const paidRes = await request(app.getHttpServer())
+    const paidRes = await agent
       .post(`/api/invoices/${draft.id}/pay`)
       .expect(200);
     expect((paidRes.body as InvoiceBody).status).toBe('PAGADA');
@@ -133,7 +172,7 @@ describe('Invoices API (e2e)', () => {
       'La factura se ha marcado como pagada correctamente.',
     );
 
-    const cancelRes = await request(app.getHttpServer())
+    const cancelRes = await agent
       .post(`/api/invoices/${draft.id}/cancel`)
       .send({ reason: 'No debería permitirse' })
       .expect(409);
@@ -145,7 +184,7 @@ describe('Invoices API (e2e)', () => {
 
   it('conserva el orden de las líneas al crear, consultar, editar y emitir', async () => {
     const suffix = `ORD-${Date.now()}`;
-    const customerRes = await request(app.getHttpServer())
+    const customerRes = await agent
       .post('/api/customers')
       .send({
         name: `Cliente ${suffix}`,
@@ -155,7 +194,7 @@ describe('Invoices API (e2e)', () => {
         phone: '+507 300-9999',
       })
       .expect(201);
-    const productRes = await request(app.getHttpServer())
+    const productRes = await agent
       .post('/api/products')
       .send({ code: suffix, name: 'Servicio', unitPrice: '10.00', taxRate: '7.00' })
       .expect(201);
@@ -169,7 +208,7 @@ describe('Invoices API (e2e)', () => {
     const quantitiesOf = (body: unknown) =>
       (body as { lines: { quantity: string }[] }).lines.map((line) => line.quantity);
 
-    const created = await request(app.getHttpServer())
+    const created = await agent
       .post('/api/invoices')
       .send({
         customerId: (customerRes.body as CustomerBody).id,
@@ -181,17 +220,23 @@ describe('Invoices API (e2e)', () => {
     const url = `/api/invoices/${(created.body as InvoiceBody).id}`;
     expect(quantitiesOf(created.body)).toEqual(quantities);
 
-    const fetched = await request(app.getHttpServer()).get(url).expect(200);
+    const fetched = await agent.get(url).expect(200);
     expect(quantitiesOf(fetched.body)).toEqual(quantities);
 
     const reversed = [...quantities].reverse();
-    const updated = await request(app.getHttpServer())
+    const updated = await agent
       .patch(url)
       .send({ lines: toLines(reversed) })
       .expect(200);
     expect(quantitiesOf(updated.body)).toEqual(reversed);
 
-    const issued = await request(app.getHttpServer()).post(`${url}/issue`).expect(200);
+    const issued = await agent.post(`${url}/issue`).expect(200);
     expect(quantitiesOf(issued.body)).toEqual(reversed);
+  });
+
+  it('cierra sesión borrando la cookie y bloquea solicitudes posteriores', async () => {
+    const logout = await agent.post('/api/auth/logout').expect(200);
+    expect(logout.body.message).toBe('La sesión se ha cerrado correctamente.');
+    await agent.get('/api/customers').expect(401);
   });
 });

@@ -10,7 +10,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CancelInvoiceUseCase } from '../../application/use-cases/cancel-invoice.use-case';
 import { CreateDraftInvoiceUseCase } from '../../application/use-cases/create-draft-invoice.use-case';
 import { IssueInvoiceUseCase } from '../../application/use-cases/issue-invoice.use-case';
@@ -31,6 +31,7 @@ import {
 } from '../dtos/invoice.dto';
 
 @ApiTags('Invoices')
+@ApiCookieAuth('cookieAuth')
 @Controller('invoices')
 export class InvoicesController {
   constructor(

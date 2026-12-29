@@ -1,3 +1,4 @@
+# Todo el proyecto: docker compose up --build
 services:
   db:
     image: postgres:17-alpine
@@ -8,7 +9,7 @@ services:
       POSTGRES_USER: invoicer
       POSTGRES_PASSWORD: invoicer_dev
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - invoicer_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -17,6 +18,7 @@ services:
       timeout: 5s
       retries: 5
 
+  # Al arrancar aplica las migraciones y el seed, y después levanta la API
   backend:
     build:
       context: ./backend
@@ -26,11 +28,19 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Secretos y usuario inicial. Si existen los dos archivos, manda el de la raíz.
+    env_file:
+      - path: ./backend/.env
+        required: false
+      - path: ./.env
+        required: false
     environment:
-      NODE_ENV: production
+      # Este entorno local usa HTTP. Con HTTPS: NODE_ENV=production y AUTH_COOKIE_SECURE=true
+      NODE_ENV: development
+      AUTH_COOKIE_SECURE: "false"
       API_PORT: 3001
       DATABASE_URL: postgresql://invoicer:invoicer_dev@db:5432/invoicer?schema=public
-      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
+      WEB_ORIGIN: http://localhost:${WEB_PORT:-8080},http://127.0.0.1:${WEB_PORT:-8080},http://localhost:5173
     ports:
       - "${API_PORT:-3001}:3001"
     healthcheck:
@@ -44,7 +54,24 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      start_period: 40s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: invoicer-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   invoicer_pgdata:

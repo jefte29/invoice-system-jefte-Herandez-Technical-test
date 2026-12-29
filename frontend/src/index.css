@@ -42,7 +42,17 @@ main.container { padding-block: 1.25rem 3rem; }
 .skip-link:focus { left: 0.5rem; top: 0.5rem; z-index: 10; padding: 0.5rem 1rem; background: var(--card); }
 .app-header { box-shadow: 0 1px 3px rgb(20 33 30 / 6%); background: var(--card); border-top: 3px solid var(--accent); border-bottom: 1px solid var(--border); }
 .app-header-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 4rem; gap: 0.25rem; padding-block: 0.5rem; }
-.main-nav { display: flex; width: 100%; gap: 0.25rem; }
+.main-nav { display: flex; width: 100%; gap: 0.25rem; order: 1; }
+/* Cuenta: en pantallas estrechas comparte fila con la marca y el menú va debajo */
+.user-menu { position: relative; flex-shrink: 0; }
+.user-trigger { display: flex; align-items: center; gap: 0.25rem; min-height: 44px; padding: 0.25rem 0.5rem 0.25rem 0.25rem; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted); cursor: pointer; }
+.user-trigger .avatar { width: 2rem; height: 2rem; background: var(--primary); color: #fff; }
+.user-trigger:hover, .user-trigger[aria-expanded='true'] { background: var(--tint); border-color: var(--accent-light); color: var(--primary); }
+.user-trigger[aria-expanded='true'] .icon { transform: rotate(180deg); }
+/* Compacta y pegada al borde derecho, para ocupar lo menos posible de lo que hay detrás */
+.user-card { position: absolute; top: calc(100% + 0.5rem); right: 0; z-index: 20; display: grid; gap: 0.75rem; width: max-content; min-width: 12rem; max-width: min(18rem, calc(100vw - 2rem)); padding: 0.875rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: 0 8px 24px rgb(20 33 30 / 14%); }
+.user-email { font-weight: 600; font-size: 0.9375rem; overflow-wrap: anywhere; }
+.user-card .button { font-size: 0.9375rem; }
 /* auto: cada pestaña parte de su texto, así ninguna se corta */
 .main-nav .nav-link { flex: 1 0 auto; justify-content: center; gap: 0.5rem; padding-inline: 0.125rem; font-size: 0.875rem; white-space: nowrap; }
 .main-nav .icon { display: none; }
@@ -175,7 +185,7 @@ body:has(.dialog[open]) { overflow: hidden; }
 }
 
 @media (min-width: 640px) {
-  .main-nav { width: auto; gap: 0.5rem; }
+  .main-nav { gap: 0.5rem; }
   .main-nav .nav-link { flex: 0 0 auto; padding-inline: 0.75rem; font-size: 1rem; }
   .main-nav .icon { display: block; }
   .page-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
@@ -238,6 +248,43 @@ body:has(.dialog[open]) { overflow: hidden; }
   .responsive-table th, .responsive-table td, .responsive-table td.cell-title { padding: 1.375rem 1.5rem; }
   .responsive-table th { padding-block: 1rem; font-size: 0.8125rem; }
   .list-count { padding-inline: 1.5rem; }
+}
+
+/* A partir de aquí marca, menú y cuenta caben en una sola fila */
+@media (min-width: 1100px) {
+  .main-nav { width: auto; order: 0; margin-left: auto; }
+}
+
+/* Inicio de sesión: en teléfono la marca es una franja; en escritorio, media pantalla */
+.session-screen { display: grid; place-content: center; min-height: 100dvh; padding: 1rem; text-align: center; }
+.login { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 100dvh; }
+.login-brand { display: grid; gap: 0.5rem; align-content: start; padding: 1.25rem 1rem 3.5rem; background: var(--primary); color: #fff; }
+.login-brand .brand { color: #fff; }
+.login-brand .brand-mark { background: #fff; color: var(--primary); }
+.login-headline { font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+.login-pitch ul { display: none; }
+.login-panel { display: flex; justify-content: center; align-items: flex-start; padding: 0 1rem 2rem; }
+.login-card { display: grid; gap: 1.25rem; width: 100%; max-width: 32rem; margin-top: -2rem; padding: 2rem 1.25rem; box-shadow: 0 10px 30px rgb(20 33 30 / 10%); }
+.login-card .button-primary { min-height: 48px; }
+/* El ojo va dentro de la caja: la contraseña mide lo mismo que el correo, se vea o no */
+.password-field { position: relative; display: block; }
+.password-field input { padding-right: 3.25rem; }
+/* Edge añade su propio ojo y quedarían dos */
+.password-field input::-ms-reveal { display: none; }
+.password-toggle { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--primary); cursor: pointer; }
+.password-toggle:hover { background: var(--tint); }
+.password-toggle .icon { width: 1.375rem; height: 1.375rem; }
+.login-card input { min-height: 48px; }
+
+@media (min-width: 900px) {
+  .login { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; }
+  .login-brand { grid-template-rows: auto 1fr; padding: 2rem 3rem; border-right: 6px solid var(--accent-light); }
+  .login-pitch { align-self: center; display: grid; gap: 1.5rem; padding-bottom: 4rem; }
+  .login-headline { max-width: 22rem; font-size: 2.25rem; }
+  .login-pitch ul { display: grid; gap: 0.875rem; margin: 0; padding: 0; list-style: none; }
+  .login-pitch li { display: flex; align-items: center; gap: 0.75rem; color: var(--tint); }
+  .login-panel { align-items: center; padding: 2rem; }
+  .login-card { margin-top: 0; padding: 3rem 2.5rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
