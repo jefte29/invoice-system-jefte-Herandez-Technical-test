@@ -90,6 +90,44 @@ describe('Invoices API (e2e)', () => {
       .expect(403);
   });
 
+  it('responde 400, no 500, cuando un importe no cabe en la base de datos', async () => {
+    const suffix = `${Date.now()}-max`;
+    const customer = (
+      await agent
+        .post('/api/customers')
+        .send({
+          name: 'Cliente límite',
+          taxId: `E2E-${suffix}`,
+          email: 'limite@example.com',
+          address: 'Panamá',
+          phone: '+507 300-0000',
+        })
+        .expect(201)
+    ).body as CustomerBody;
+    const product = (
+      await agent
+        .post('/api/products')
+        .send({ code: `E2E-${suffix}`, name: 'Límite', unitPrice: '1.00', taxRate: '7.00' })
+        .expect(201)
+    ).body as ProductBody;
+    const invoiceWith = (quantity: string, unitPrice: string) =>
+      agent.post('/api/invoices').send({
+        customerId: customer.id,
+        issueDate: '2026-01-10',
+        dueDate: '2026-02-10',
+        lines: [{ productId: product.id, quantity, unitPrice }],
+      });
+
+    const amount = await invoiceWith('99999999', '99999999.00').expect(400);
+    expect(amount.body.code).toBe('AMOUNT_OUT_OF_RANGE');
+    const quantity = await invoiceWith('1000000000', '1.00').expect(400);
+    expect(quantity.body.code).toBe('QUANTITY_OUT_OF_RANGE');
+    await agent
+      .post('/api/products')
+      .send({ code: `E2E-${suffix}-2`, name: 'Límite', unitPrice: '10000000000.00', taxRate: '7.00' })
+      .expect(400);
+  });
+
   it('flujo completo: crear borrador -> emitir -> consultar -> rechazar edición', async () => {
     const suffix = Date.now().toString();
     const customerRes = await agent

@@ -1,6 +1,6 @@
 # Reporte mensual por cliente
 Se añade Reporte mensual como un 'Nice-to-have' sin manejo de roles RBAC (Role-Based Access Control o Control de Acceso Basado en Roles).
-Consulta de solo lectura sobre PostgreSQL. La vista está en `/reportes`. Como el resto de rutas de negocio, requiere [sesión iniciada](decisions/ADR-003-cookie-jwt-authentication.md).
+Consulta de solo lectura sobre PostgreSQL. La vista está en `/reportes`. Como el resto de rutas de negocio, requiere [sesión iniciada](ADR-003-cookie-jwt-authentication.md).
 
 ## Endpoint
 

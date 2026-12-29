@@ -4,11 +4,20 @@ import { ValidationDomainError } from '../errors/domain.error';
 
 export const DEFAULT_CURRENCY = 'USD';
 
+// Mayor valor que admiten las columnas DECIMAL(12,2)
+const MAX_AMOUNT = '9999999999.99';
+
 export class Money {
   private readonly value: DecimalValue;
 
   private constructor(value: DecimalValue) {
     this.value = value.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    if (this.value.greaterThan(MAX_AMOUNT)) {
+      throw new ValidationDomainError(
+        'El importe supera el máximo permitido (9999999999.99).',
+        'AMOUNT_OUT_OF_RANGE',
+      );
+    }
   }
 
   static from(input: string | DecimalValue, fieldName = 'monto'): Money {

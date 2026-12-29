@@ -1,3 +1,5 @@
+import { InvoiceLine } from '../../domain/value-objects/invoice-line.vo';
+import { Invoice } from '../../domain/entities/invoice.entity';
 import { Customer } from '../../../customers/domain/customer.entity';
 import { Product } from '../../../products/domain/product.entity';
 import { InvoiceStatus } from '../../domain/enums/invoice-status.enum';
@@ -178,5 +180,38 @@ describe('Invoice Use Cases (with in-memory fakes)', () => {
 
     const paid = await payUseCase.execute(draft.id);
     expect(paid.status).toBe(InvoiceStatus.PAGADA);
+  });
+
+  it('guarda cada cambio condicionado al estado con el que se leyó la factura', async () => {
+    const repository = new InMemoryInvoiceRepository();
+    const update = jest.spyOn(repository, 'update');
+    const draft = Invoice.createDraft({
+      id: 'factura-estado',
+      customer: {
+        customerId: 'cliente',
+        customerNameSnapshot: 'Cliente',
+        customerTaxIdSnapshot: 'RUC',
+        customerAddressSnapshot: 'Panamá',
+      },
+      issueDate: '2026-01-10',
+      dueDate: '2026-02-10',
+      lines: [
+        InvoiceLine.create({
+          productId: 'producto',
+          productCodeSnapshot: 'P',
+          productNameSnapshot: 'Producto',
+          descriptionSnapshot: null,
+          quantity: '1',
+          unitPrice: '10.00',
+          taxRate: '7.00',
+        }),
+      ],
+    });
+    draft.issue(InvoiceNumber.fromParts(2026, 1), new Date('2026-01-10T15:00:00Z'));
+    await repository.save(draft);
+
+    await new PayInvoiceUseCase(repository).execute(draft.id);
+
+    expect(update).toHaveBeenCalledWith(expect.anything(), InvoiceStatus.EMITIDA);
   });
 });

@@ -2,9 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../src/shared/infrastructure/prisma/prisma.service';
 import { PrismaIssueInvoiceAdapter } from '../../src/modules/invoices/infrastructure/persistence/prisma/prisma-issue-invoice.adapter';
 import { PrismaInvoiceRepository } from '../../src/modules/invoices/infrastructure/persistence/prisma/prisma-invoice.repository';
+import { InvoiceStatus } from '../../src/modules/invoices/domain/enums/invoice-status.enum';
 import { Invoice } from '../../src/modules/invoices/domain/entities/invoice.entity';
 import { InvoiceLine } from '../../src/modules/invoices/domain/value-objects/invoice-line.vo';
-import { InvalidInvoiceTransitionError } from '../../src/modules/invoices/domain/errors/invoice.errors';
+import {
+  InvalidInvoiceTransitionError,
+  InvoiceNotEditableError,
+} from '../../src/modules/invoices/domain/errors/invoice.errors';
 
 /**
  * Prueba de integración contra PostgreSQL real para validar numeración concurrente.
@@ -113,5 +117,59 @@ describe('Invoice concurrent numbering (PostgreSQL integration)', () => {
     expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
       InvalidInvoiceTransitionError,
     );
+  });
+
+  const now = new Date('2026-12-26T18:00:00.000Z');
+
+  it('no deja que una edición leída antes de emitir revierta la factura', async () => {
+    const draft = await createDraft();
+    const stale = (await invoiceRepo.findById(draft.id))!;
+    const issued = await issueAdapter.issueDraftWithNextNumber(draft.id, now);
+
+    await expect(invoiceRepo.update(stale, InvoiceStatus.BORRADOR)).rejects.toBeInstanceOf(
+      InvoiceNotEditableError,
+    );
+
+    const stored = (await invoiceRepo.findById(draft.id))!;
+    expect(stored.status).toBe(InvoiceStatus.EMITIDA);
+    expect(stored.number?.format()).toBe(issued.number?.format());
+  });
+
+  it('conserva la emisión cuando editar y emitir llegan a la vez', async () => {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const draft = await createDraft();
+      const edit = (await invoiceRepo.findById(draft.id))!;
+      const [issue] = await Promise.allSettled([
+        issueAdapter.issueDraftWithNextNumber(draft.id, now),
+        invoiceRepo.update(edit, InvoiceStatus.BORRADOR),
+      ]);
+
+      expect(issue.status).toBe('fulfilled');
+      const stored = (await invoiceRepo.findById(draft.id))!;
+      expect(stored.status).toBe(InvoiceStatus.EMITIDA);
+      expect(stored.number).not.toBeNull();
+    }
+  });
+
+  it('acepta solo una de dos solicitudes simultáneas de pagar y anular', async () => {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const draft = await createDraft();
+      await issueAdapter.issueDraftWithNextNumber(draft.id, now);
+      const toPay = (await invoiceRepo.findById(draft.id))!;
+      const toCancel = (await invoiceRepo.findById(draft.id))!;
+      toPay.markAsPaid(now);
+      toCancel.cancel('Carrera', now);
+
+      const results = await Promise.allSettled([
+        invoiceRepo.update(toPay, InvoiceStatus.EMITIDA),
+        invoiceRepo.update(toCancel, InvoiceStatus.EMITIDA),
+      ]);
+
+      const rejected = results.filter((r) => r.status === 'rejected');
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0].reason).toBeInstanceOf(InvalidInvoiceTransitionError);
+      const winner = results[0].status === 'fulfilled' ? InvoiceStatus.PAGADA : InvoiceStatus.ANULADA;
+      expect((await invoiceRepo.findById(draft.id))!.status).toBe(winner);
+    }
   });
 });

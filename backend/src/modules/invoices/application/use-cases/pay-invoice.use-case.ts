@@ -18,7 +18,8 @@ export class PayInvoiceUseCase {
     if (!invoice) {
       throw new InvoiceNotFoundError(id);
     }
+    const previousStatus = invoice.status;
     invoice.markAsPaid(now);
-    return this.invoices.update(invoice);
+    return this.invoices.update(invoice, previousStatus);
   }
 }

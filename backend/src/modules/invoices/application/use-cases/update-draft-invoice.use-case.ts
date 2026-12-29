@@ -78,6 +78,6 @@ export class UpdateDraftInvoiceUseCase {
       lines: builtLines,
     });
 
-    return this.invoices.update(invoice);
+    return this.invoices.update(invoice, InvoiceStatus.BORRADOR);
   }
 }

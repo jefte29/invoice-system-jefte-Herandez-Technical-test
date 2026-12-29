@@ -22,5 +22,9 @@ export interface InvoiceRepository {
   findById(id: string): Promise<Invoice | null>;
   findPaginated(filter: ListInvoicesFilter): Promise<PaginatedInvoices>;
   save(invoice: Invoice): Promise<Invoice>;
-  update(invoice: Invoice): Promise<Invoice>;
+  /**
+   * Guarda los cambios solo si la factura sigue en `expectedStatus`, el estado con
+   * el que se leyó; así una solicitud simultánea no sobrescribe a otra.
+   */
+  update(invoice: Invoice, expectedStatus: InvoiceStatus): Promise<Invoice>;
 }

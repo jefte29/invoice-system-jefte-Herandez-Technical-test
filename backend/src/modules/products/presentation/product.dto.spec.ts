@@ -8,8 +8,6 @@ function makeProductDto(
   return Object.assign(new CreateProductDto(), {
     code: 'QA-PRODUCT',
     name: 'Producto de prueba',
-    unitPrice: '10.00',
-    taxRate: '7.00',
     ...financialInput,
   });
 }

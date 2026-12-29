@@ -1,6 +1,9 @@
 import { DecimalValue, parseStrictDecimal } from '../../../../shared/domain/decimal';
 import { InvalidInvoiceDataError } from '../errors/invoice.errors';
 
+// Mayor valor que admite la columna DECIMAL(12,3)
+const MAX_QUANTITY = '999999999.999';
+
 export class Quantity {
   private readonly value: DecimalValue;
 
@@ -33,6 +36,14 @@ export class Quantity {
         'La cantidad debe ser mayor que cero y tener como máximo tres decimales.',
         400,
         'INVALID_INVOICE_QUANTITY',
+      );
+    }
+
+    if (decimal.greaterThan(MAX_QUANTITY)) {
+      throw new InvalidInvoiceDataError(
+        'La cantidad supera el máximo permitido (999999999.999).',
+        400,
+        'QUANTITY_OUT_OF_RANGE',
       );
     }
 

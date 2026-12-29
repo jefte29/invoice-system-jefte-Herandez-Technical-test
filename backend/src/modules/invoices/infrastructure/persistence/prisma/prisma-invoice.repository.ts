@@ -8,11 +8,17 @@ import {
   PaginatedInvoices,
 } from '../../../application/ports/invoice.repository';
 import { Invoice } from '../../../domain/entities/invoice.entity';
-import { InvoiceNotFoundError } from '../../../domain/errors/invoice.errors';
+import {
+  InvalidInvoiceTransitionError,
+  InvoiceNotEditableError,
+  InvoiceNotFoundError,
+} from '../../../domain/errors/invoice.errors';
 import {
   mapDomainStatusToPrisma,
   mapPrismaInvoiceToDomain,
 } from './prisma-invoice.mapper';
+import { InvoiceEvent, InvoiceStatus } from '../../../domain/enums/invoice-status.enum';
+import { InvoiceStateMachine } from '../../../domain/services/invoice-state-machine';
 
 @Injectable()
 export class PrismaInvoiceRepository implements InvoiceRepository {
@@ -99,16 +105,25 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
     return mapPrismaInvoiceToDomain(created);
   }
 
-  async update(invoice: Invoice): Promise<Invoice> {
+  async update(invoice: Invoice, expectedStatus: InvoiceStatus): Promise<Invoice> {
     const data = invoice.toSnapshot();
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const exists = await tx.invoice.findUnique({
-        where: { id: data.id },
-        select: { id: true },
+      // Actualización condicionada: bloquea la fila y vuelve a evaluar el estado
+      // cuando otra transacción sobre la misma factura ya terminó.
+      const guard = await tx.invoice.updateMany({
+        where: { id: data.id, status: mapDomainStatusToPrisma(expectedStatus) },
+        data: { updatedAt: data.updatedAt },
       });
-      if (!exists) {
-        throw new InvoiceNotFoundError(data.id);
+      if (guard.count !== 1) {
+        const current = await tx.invoice.findUnique({
+          where: { id: data.id },
+          select: { status: true },
+        });
+        if (!current) {
+          throw new InvoiceNotFoundError(data.id);
+        }
+        throwStateConflict(current.status as InvoiceStatus, data.status);
       }
 
       await tx.invoiceLine.deleteMany({
@@ -155,4 +170,14 @@ export class PrismaInvoiceRepository implements InvoiceRepository {
 
     return mapPrismaInvoiceToDomain(updated);
   }
+}
+
+/** Traduce un cambio de estado simultáneo al mismo error que tendría una solicitud posterior. */
+function throwStateConflict(current: InvoiceStatus, target: InvoiceStatus): never {
+  if (target === InvoiceStatus.BORRADOR) {
+    throw new InvoiceNotEditableError(current);
+  }
+  const event = target === InvoiceStatus.PAGADA ? InvoiceEvent.PAGAR : InvoiceEvent.ANULAR;
+  InvoiceStateMachine.transition(current, event);
+  throw new InvalidInvoiceTransitionError('La factura cambió de estado. Vuelve a cargarla.');
 }

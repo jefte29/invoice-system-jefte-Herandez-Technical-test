@@ -18,7 +18,8 @@ export class CancelInvoiceUseCase {
     if (!invoice) {
       throw new InvoiceNotFoundError(id);
     }
+    const previousStatus = invoice.status;
     invoice.cancel(reason, now);
-    return this.invoices.update(invoice);
+    return this.invoices.update(invoice, previousStatus);
   }
 }

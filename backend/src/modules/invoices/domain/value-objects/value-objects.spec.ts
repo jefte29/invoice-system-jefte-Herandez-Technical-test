@@ -20,6 +20,18 @@ describe('Invoice & Shared Value Objects', () => {
       );
     });
 
+    it('rechaza importes que no caben en la base de datos, también al operar', () => {
+      const max = Money.from('9999999999.99');
+      expect(() => Money.from('10000000000.00')).toThrow('supera el máximo');
+      expect(() => max.add(Money.from('0.01'))).toThrow('supera el máximo');
+      expect(() => max.multiplyByDecimal(Quantity.from('2').toDecimal())).toThrow('supera el máximo');
+    });
+
+    it('rechaza cantidades que no caben en la base de datos', () => {
+      expect(Quantity.from('999999999.999').toString()).toBe('999999999.999');
+      expect(() => Quantity.from('1000000000')).toThrow('supera el máximo');
+    });
+
     it('rechaza valores negativos y cadenas no numéricas', () => {
       expect(() => Money.from('-0.01')).toThrow();
       expect(() => Money.from('abc')).toThrow();
